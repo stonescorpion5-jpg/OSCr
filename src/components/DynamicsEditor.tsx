@@ -2,18 +2,19 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import Slider from './Slider';
+import RotaryControl from './RotaryControl';
 import { compressorModes, dynamicsValue, gateModes, ratios, transferDb, type DynamicsKind } from '../mixer/dynamics';
 import type { useMixer } from '../mixer/useMixer';
 const accent = '#74e0df';
-function Knob({ label, text, value, disabled, onChange }: { label: string; text: string; value: number; disabled: boolean; onChange: (v: number) => void }) {
+function Knob({ label, text, value, disabled, onChange, onDragStateChange }: { label: string; text: string; value: number; disabled: boolean; onChange: (v: number) => void; onDragStateChange: (dragging: boolean) => void }) {
   const a = (-135 + value * 270) * Math.PI / 180;
-  return <View style={[s.knob, disabled && { opacity: .4 }]}>
+  return <RotaryControl accessibilityLabel={label} accessibilityValueText={text} value={value} disabled={disabled} onChange={onChange} onDragStateChange={onDragStateChange} style={[s.knob, disabled && { opacity: .4 }]}>
     <Text style={s.small}>{label.toUpperCase()}</Text>
     <Svg width={76} height={76} viewBox="0 0 76 76" pointerEvents="none"><Circle cx={38} cy={38} r={29} stroke="#284752" strokeWidth={5} fill="#112a32" /><Circle cx={38} cy={38} r={23} stroke={accent} strokeWidth={1} fill="#153640" /><Line x1={38 + 8 * Math.sin(a)} y1={38 - 8 * Math.cos(a)} x2={38 + 22 * Math.sin(a)} y2={38 - 22 * Math.cos(a)} stroke={accent} strokeWidth={3} strokeLinecap="round" /></Svg>
-    <Text style={s.value}>{text}</Text><Slider accessibilityLabel={label} value={value} disabled={disabled} minimumValue={0} maximumValue={1} minimumTrackTintColor={accent} maximumTrackTintColor="#284752" thumbTintColor={accent} onValueChange={onChange} />
-  </View>;
+    <Text style={s.value}>{text}</Text>
+  </RotaryControl>;
 }
-function ProcessorPanel({ id, mixer, kind }: { id: string; mixer: ReturnType<typeof useMixer>; kind: DynamicsKind }) {
+function ProcessorPanel({ id, mixer, kind, onDragStateChange }: { id: string; mixer: ReturnType<typeof useMixer>; kind: DynamicsKind; onDragStateChange: (dragging: boolean) => void }) {
   const root = `${id}/${kind}`;
   const number = (field: string) => { const v = mixer.values[`${root}/${field}`]; return typeof v === 'number' && Number.isFinite(v) ? v : undefined; };
   const mode = number('mode'), on = number('on'), threshold = number('thr'), ratio = number('ratio');
@@ -54,19 +55,19 @@ function ProcessorPanel({ id, mixer, kind }: { id: string; mixer: ReturnType<typ
         <View style={s.extra}><Text style={s.small}>{kind === 'gate' ? 'ATTENUATION RANGE' : 'RATIO'}</Text><Text style={s.value}>{kind === 'gate' ? format('range') : ratioValid ? `${ratios[ratio!]}:1` : '—'}</Text><Slider accessibilityLabel={kind === 'gate' ? 'Gate range' : 'Compressor ratio'} value={kind === 'gate' ? number('range') ?? 0 : ratio ?? 0} minimumValue={0} maximumValue={kind === 'gate' ? 1 : ratios.length - 1} step={kind === 'gate' ? .001 : 1} disabled={!active || (kind === 'gate' ? number('range') === undefined : !ratioValid)} minimumTrackTintColor={accent} maximumTrackTintColor="#284752" thumbTintColor={accent} onValueChange={v=>write(kind === 'gate' ? 'range' : 'ratio',v,kind === 'dyn')} /></View>
       </View>
       <View style={s.timing}><Text style={s.title}>Envelope</Text><View style={s.envelope}><Svg width="100%" height={130} viewBox="0 0 380 130" pointerEvents="none"><Line x1={15} y1={105} x2={365} y2={105} stroke="#284752" />{timingReady && <><Path d={`M15,105 L${ax},25 L${hx},25 L${rx},105 Z`} fill="#39bdcb" fillOpacity={.23} /><Path d={`M15,105 L${ax},25 L${hx},25 L${rx},105`} fill="none" stroke={accent} strokeWidth={2} /><Line x1={ax} x2={ax} y1={20} y2={110} stroke="#467884" strokeDasharray="3 3" /><Line x1={hx} x2={hx} y1={20} y2={110} stroke="#467884" strokeDasharray="3 3" /></>}<SvgText x={50} y={123} fill="#73939e" fontSize={9}>ATTACK</SvgText><SvgText x={170} y={123} fill="#73939e" fontSize={9}>HOLD</SvgText><SvgText x={290} y={123} fill="#73939e" fontSize={9}>RELEASE</SvgText></Svg></View>
-        <View style={s.knobs}>{['attack','hold','release'].map(field=><Knob key={field} label={`${modeName} ${field}`} text={format(field)} value={number(field) ?? 0} disabled={!active || number(field) === undefined} onChange={v=>write(field,v)} />)}</View>
+        <View style={s.knobs}>{['attack','hold','release'].map(field=><Knob key={field} label={`${modeName} ${field}`} text={format(field)} value={number(field) ?? 0} disabled={!active || number(field) === undefined} onChange={v=>write(field,v)} onDragStateChange={onDragStateChange} />)}</View>
         {kind === 'dyn' && <View style={s.extra}><View style={s.header}><Text style={s.small}>MAKEUP GAIN</Text><Text style={s.value}>{format('mgain')}</Text></View><Slider accessibilityLabel="Compressor makeup gain" minimumValue={0} maximumValue={1} value={number('mgain') ?? 0} disabled={!active || number('mgain') === undefined} minimumTrackTintColor={accent} maximumTrackTintColor="#284752" thumbTintColor={accent} onValueChange={v=>write('mgain',v)} /></View>}
       </View>
     </View><Text style={s.note}>Modeled hard-knee transfer · schematic timing envelope · no live metering</Text>
   </View>;
 }
-export default function DynamicsEditor({ id, mixer }: { id: string; mixer: ReturnType<typeof useMixer> }) {
+export default function DynamicsEditor({ id, mixer, onDragStateChange }: { id: string; mixer: ReturnType<typeof useMixer>; onDragStateChange: (dragging: boolean) => void }) {
   const [width, setWidth] = useState(0);
   const hasGate = id.startsWith('/ch/');
   return <View accessibilityLabel="Dynamics channel controls" onLayout={e => setWidth(e.nativeEvent.layout.width)}>
     <View style={s.combined}>
-      {hasGate && <View style={[s.processorPanel, { width: width >= 1000 ? '49%' : '100%' }]}><ProcessorPanel id={id} mixer={mixer} kind="gate" /></View>}
-      <View style={[s.processorPanel, { width: hasGate && width >= 1000 ? '49%' : '100%' }]}><ProcessorPanel id={id} mixer={mixer} kind="dyn" /></View>
+      {hasGate && <View style={[s.processorPanel, { width: width >= 1000 ? '49%' : '100%' }]}><ProcessorPanel id={id} mixer={mixer} kind="gate" onDragStateChange={onDragStateChange} /></View>}
+      <View style={[s.processorPanel, { width: hasGate && width >= 1000 ? '49%' : '100%' }]}><ProcessorPanel id={id} mixer={mixer} kind="dyn" onDragStateChange={onDragStateChange} /></View>
     </View>
   </View>;
 }
