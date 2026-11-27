@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import Slider from './Slider';
@@ -61,17 +61,12 @@ function ProcessorPanel({ id, mixer, kind, onDragStateChange }: { id: string; mi
     </View><Text style={s.note}>Modeled hard-knee transfer · schematic timing envelope · no live metering</Text>
   </View>;
 }
-export default function DynamicsEditor({ id, mixer, onDragStateChange }: { id: string; mixer: ReturnType<typeof useMixer>; onDragStateChange: (dragging: boolean) => void }) {
-  const [width, setWidth] = useState(0);
-  const hasGate = id.startsWith('/ch/');
-  return <View accessibilityLabel="Dynamics channel controls" onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-    <View style={s.combined}>
-      {hasGate && <View style={[s.processorPanel, { width: width >= 1000 ? '49%' : '100%' }]}><ProcessorPanel id={id} mixer={mixer} kind="gate" onDragStateChange={onDragStateChange} /></View>}
-      <View style={[s.processorPanel, { width: hasGate && width >= 1000 ? '49%' : '100%' }]}><ProcessorPanel id={id} mixer={mixer} kind="dyn" onDragStateChange={onDragStateChange} /></View>
-    </View>
+export default function DynamicsEditor({ id, mixer, kind, onDragStateChange }: { id: string; mixer: ReturnType<typeof useMixer>; kind: DynamicsKind; onDragStateChange: (dragging: boolean) => void }) {
+  return <View accessibilityLabel={`${kind === 'gate' ? 'Gate' : 'Compressor'} channel controls`}>
+    <View style={s.processorPanel}><ProcessorPanel id={id} mixer={mixer} kind={kind} onDragStateChange={onDragStateChange} /></View>
   </View>;
 }
 const s=StyleSheet.create({
-  combined:{flexDirection:'row',flexWrap:'wrap',gap:20},processorPanel:{borderWidth:1,borderColor:'#294550',borderRadius:10,padding:14,backgroundColor:'#101c24'},processorTitle:{color:'#d9edf2',fontSize:17,fontWeight:'600'},
+  processorPanel:{borderWidth:1,borderColor:'#294550',borderRadius:10,padding:14,backgroundColor:'#101c24'},processorTitle:{color:'#d9edf2',fontSize:17,fontWeight:'600'},
   header:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'},switches:{flexDirection:'row',gap:8},button:{padding:12,borderWidth:1,borderColor:'#2c4652',borderRadius:7,backgroundColor:'#14252f'},selected:{borderColor:accent,backgroundColor:'#1a3942'},label:{color:'#d9edf2',fontSize:13,fontWeight:'600'},modes:{flexDirection:'row',gap:6,marginVertical:16,flexWrap:'wrap'},mode:{paddingVertical:10,paddingHorizontal:14,borderWidth:1,borderColor:'#29434e',borderRadius:5},small:{color:'#8ea9b7',fontSize:10,letterSpacing:.6},value:{color:'#dceff2',fontSize:12,fontVariant:['tabular-nums']},title:{color:'#cce8ed',fontSize:14,fontWeight:'600',marginBottom:14},panels:{flexDirection:'row',gap:16,flexWrap:'wrap'},transfer:{flex:1,minWidth:200,backgroundColor:'#091e26',borderWidth:1,borderColor:'#25515e',borderRadius:9,padding:16},curveRow:{flexDirection:'row',gap:8},threshold:{width:68,alignItems:'center',gap:10,paddingTop:6},timing:{flex:1,minWidth:200,backgroundColor:'#091e26',borderWidth:1,borderColor:'#25515e',borderRadius:9,padding:16},envelope:{backgroundColor:'#0c2630',borderRadius:6},knobs:{flexDirection:'row',gap:6,marginTop:18},knob:{flex:1,minWidth:65,alignItems:'center'},extra:{marginTop:16,padding:12,borderRadius:6,backgroundColor:'#0d2832'},loading:{color:'#8ea9b7',fontSize:11,lineHeight:18,paddingHorizontal:20},note:{color:'#617e8b',fontSize:10,marginTop:14},
 });

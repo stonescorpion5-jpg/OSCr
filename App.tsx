@@ -94,15 +94,17 @@ function ChannelDetails({ strip, mixer, onBack, onControlDragStateChange }: { st
   const isReturn = strip.group === 'Returns';
   const hasDynamics = input || strip.id === '/lr' || strip.id.startsWith('/bus/');
   const hasEq = hasDynamics || isReturn;
-  const [tab, setTab] = useState<'Input' | 'Sends' | 'EQ' | 'Dynamics' | 'Insert' | 'Output'>('Input');
+  const [tab, setTab] = useState<'Input' | 'Sends' | 'EQ' | 'Gate' | 'Compressor' | 'Insert' | 'Output'>('Input');
+  const tabDisabled = (item: typeof tab) => item === 'Gate' && !input || item === 'Compressor' && !hasDynamics || item === 'EQ' && !hasEq;
   return <View style={s.details}>
     <View style={s.detailsHeader}><Text style={[s.sectionTitle, { marginBottom: 0, flex: 1 }]}>{strip.label} / Channel controls</Text><Button text="← Back to mixer" onPress={onBack} /></View>
-    <View style={s.detailTabs}>{(['Input', 'Sends', 'EQ', 'Dynamics', 'Insert', 'Output'] as const).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item, disabled: item === 'Dynamics' && !hasDynamics || item === 'EQ' && !hasEq }} disabled={item === 'Dynamics' && !hasDynamics || item === 'EQ' && !hasEq} onPress={() => setTab(item)} style={[s.topTab, tab === item && s.topTabSelected, (item === 'Dynamics' && !hasDynamics || item === 'EQ' && !hasEq) && { opacity: .35 }]}><Text style={[s.topTabText, tab === item && s.topTabTextSelected]}>{item}</Text></Pressable>)}</View>
+    <View style={s.detailTabs}>{(['Input', 'Sends', 'EQ', 'Gate', 'Compressor', 'Insert', 'Output'] as const).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item, disabled: tabDisabled(item) }} disabled={tabDisabled(item)} onPress={() => setTab(item)} style={[s.topTab, tab === item && s.topTabSelected, tabDisabled(item) && { opacity: .35 }]}><Text style={[s.topTabText, tab === item && s.topTabTextSelected]}>{item}</Text></Pressable>)}</View>
     {tab === 'Input' && <InputEditor id={strip.id} mixer={mixer} onDragStateChange={onControlDragStateChange} />}
     {tab === 'Sends' && <SendsEditor id={strip.id} label={strip.label} mixer={mixer} />}
     {tab === 'Output' && <OutputEditor id={strip.id} mixer={mixer} />}
     {tab === 'Insert' && <View accessibilityLabel="Channel insert controls"><Text style={s.description}>Insert controls are not implemented yet.</Text></View>}
-    {tab === 'Dynamics' && <DynamicsEditor id={strip.id} mixer={mixer} onDragStateChange={onControlDragStateChange} />}
+    {tab === 'Gate' && <DynamicsEditor id={strip.id} mixer={mixer} kind="gate" onDragStateChange={onControlDragStateChange} />}
+    {tab === 'Compressor' && <DynamicsEditor id={strip.id} mixer={mixer} kind="dyn" onDragStateChange={onControlDragStateChange} />}
     {tab === 'EQ' && <EqEditor id={strip.id} mixer={mixer} onDragStateChange={onControlDragStateChange} />}
   </View>;
 }
