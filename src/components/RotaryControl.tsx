@@ -40,7 +40,7 @@ export default function RotaryControl({ accessibilityLabel, accessibilityValueTe
       lastSent.current = latest.current.value;
       latest.current.onDragStateChange?.(true);
     },
-    onPanResponderMove: (_, gesture) => update(origin.current - gesture.dy / 140),
+    onPanResponderMove: (_, gesture) => update(origin.current - gesture.dy / 175),
     onPanResponderRelease: () => latest.current.onDragStateChange?.(false),
     onPanResponderTerminate: () => latest.current.onDragStateChange?.(false),
     onPanResponderTerminationRequest: () => false,
