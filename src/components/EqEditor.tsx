@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Path, Text as SvgText, Defs, LinearGradient, Stop } from 'react-native-svg';
 import Slider from './Slider';
 import { clamp01, filterTypes, frequencyFromWire, frequencyToWire, gainToWire, qToWire, readBands, responseDb, type EqBand } from '../mixer/eq';
@@ -28,8 +28,9 @@ function BandHandle({ band, width, selected, editable, onSelect, onChange, onDra
 }
 export default function EqEditor({ id, mixer, onDragStateChange }: { id: string; mixer: ReturnType<typeof useMixer>; onDragStateChange: (dragging: boolean) => void }) {
   const [width, setWidth] = useState(600), [selected, setSelected] = useState(1);
+  const [typeModal, setTypeModal] = useState(false);
   const bands = readBands(id, mixer.values), band = bands[selected - 1] ?? bands[0];
-  const enabled = mixer.values[`${id}/eq/on`], lowCut = mixer.values[`${id}/preamp/hpon`], mode = mixer.values[`${id}/eq/mode`];
+  const enabled = mixer.values[`${id}/eq/on`], mode = mixer.values[`${id}/eq/mode`];
   const isOutput = id === '/lr' || id.startsWith('/bus/');
   const parametric = !isOutput || mode === 0;
   const ready = bands.every(b => b.ready) && parametric;
@@ -56,13 +57,16 @@ export default function EqEditor({ id, mixer, onDragStateChange }: { id: string;
     {band && <View style={s.controls}>
       {[{label:'Frequency',value:frequencyToWire(band.frequency),text:band.ready ? fmtHz(band.frequency) : '—',field:'f' as const}, {label:'Gain',value:gainToWire(band.gain),text:band.ready ? `${band.gain > 0 ? '+' : ''}${band.gain.toFixed(1)} dB` : '—',field:'g' as const}, {label:'Q / width',value:qToWire(band.q),text:band.ready ? band.q.toFixed(2) : '—',field:'q' as const}].map(control => <View key={control.field} style={s.control}><View style={s.heading}><Text style={s.label}>{control.label}</Text><Text style={s.value}>{control.text}</Text></View><Slider accessibilityLabel={`EQ band ${selected} ${control.label}`} value={control.value} minimumValue={0} maximumValue={1} disabled={!editable || control.field === 'g' && (band.type === 0 || band.type === 5)} minimumTrackTintColor={colors[selected - 1]} maximumTrackTintColor="#263f49" thumbTintColor={colors[selected - 1]} onValueChange={v => write(control.field,v)} /></View>)}
     </View>}
-    <View style={s.typeRow}>{filterTypes.map((type,i) => <Pressable key={type} accessibilityRole="button" disabled={!editable} accessibilityLabel={`EQ filter ${type}`} onPress={() => write('type',i)} style={[s.typeButton, band?.type === i && { borderColor: '#65e4e7' }, !editable && {opacity:.4}]}><Text style={s.label}>{type}</Text></Pressable>)}</View>
-    {id.startsWith('/ch/') && <Pressable accessibilityRole="button" disabled={lowCut === undefined} onPress={() => mixer.write(`${id}/preamp/hpon`, lowCut === 1 ? 0 : 1, 'i')} style={[s.typeButton, { alignSelf: 'flex-start', marginTop: 12 }, lowCut === 1 && { borderColor: '#65e4e7' }]}><Text style={s.label}>Low cut {lowCut === 1 ? 'ON' : lowCut === 0 ? 'OFF' : '—'}</Text></Pressable>}
+    {band && <Pressable accessibilityRole="button" disabled={!editable} accessibilityLabel={`EQ filter shape: ${filterTypes[band.type] ?? 'unknown'}`} onPress={() => setTypeModal(true)} style={[s.typeButton, s.filterButton, !editable && {opacity:.4}]}><Text style={s.label}>Filter shape · {filterTypes[band.type] ?? '—'}</Text></Pressable>}
     <Text style={s.footnote}>Modeled EQ response · Vintage approximated as bell · separate low-cut stage not plotted</Text>
+    <Modal visible={typeModal} transparent animationType="fade" onRequestClose={() => setTypeModal(false)}>
+      <View style={s.modalBackdrop}><View style={s.modalCard}><Text style={s.modalTitle}>BAND {selected} · FILTER SHAPE</Text><View style={s.options}>{filterTypes.map((type, index) => <Pressable key={type} accessibilityRole="button" accessibilityLabel={`EQ filter ${type}`} accessibilityState={{ selected: band?.type === index, disabled: !editable }} disabled={!editable} onPress={() => { write('type', index); setTypeModal(false); }} style={[s.option, band?.type === index && s.active, !editable && { opacity: .35 }]}><Text style={[s.optionText, band?.type === index && { color: '#65e4e7' }]}>{type}</Text></Pressable>)}</View></View></View>
+    </Modal>
   </View>;
 }
 const s = StyleSheet.create({
   heading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},title:{color:'#edf4f6',fontSize:18,fontWeight:'600'},hint:{color:'#829aa8',fontSize:11,marginTop:5},toggle:{padding:12,borderWidth:1,borderColor:'#304650',borderRadius:7},
   graph:{height:H,backgroundColor:'#071c23',borderWidth:1,borderColor:'#24505a',borderRadius:9,marginTop:18,overflow:'hidden'},graphMessage:{position:'absolute',top:100,left:44,right:30,alignItems:'center',backgroundColor:'#071c23e8',padding:18,borderRadius:8},handle:{position:'absolute',width:36,height:36,borderRadius:18,borderWidth:2,alignItems:'center',justifyContent:'center'},
-  bandRow:{flexDirection:'row',flexWrap:'wrap',gap:8,marginVertical:16},bandButton:{flex:1,minWidth:76,padding:12,borderWidth:1,borderColor:'#293f49',borderRadius:7,backgroundColor:'#101b24'},controls:{flexDirection:'row',flexWrap:'wrap',gap:12},control:{flex:1,minWidth:200,backgroundColor:'#0d171f',padding:14,borderRadius:8},label:{color:'#a7bbc7',fontSize:12},value:{color:'#edf4f6',fontSize:12,fontVariant:['tabular-nums']},typeRow:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:14},typeButton:{padding:11,borderWidth:1,borderColor:'#293f49',borderRadius:6},footnote:{color:'#657f8b',fontSize:10,marginTop:14},
+  bandRow:{flexDirection:'row',flexWrap:'wrap',gap:8,marginVertical:16},bandButton:{flex:1,minWidth:76,padding:12,borderWidth:1,borderColor:'#293f49',borderRadius:7,backgroundColor:'#101b24'},controls:{flexDirection:'row',flexWrap:'wrap',gap:12},control:{flex:1,minWidth:200,backgroundColor:'#0d171f',padding:14,borderRadius:8},label:{color:'#a7bbc7',fontSize:12},value:{color:'#edf4f6',fontSize:12,fontVariant:['tabular-nums']},typeButton:{padding:11,borderWidth:1,borderColor:'#293f49',borderRadius:6},filterButton:{alignSelf:'flex-start',marginTop:14,borderColor:'#65e4e7'},footnote:{color:'#657f8b',fontSize:10,marginTop:14},
+  modalBackdrop:{flex:1,backgroundColor:'#000b',alignItems:'center',justifyContent:'center',padding:20},modalCard:{width:'100%',maxWidth:420,gap:16,padding:20,borderRadius:10,borderWidth:1,borderColor:'#405363',backgroundColor:'#0c141c'},modalTitle:{color:'#a9bac8',fontSize:11,fontWeight:'700',letterSpacing:1,textAlign:'center'},options:{gap:8},option:{width:'100%',minHeight:44,padding:12,borderWidth:1,borderColor:'#405363',borderRadius:5,backgroundColor:'#1d2b36',alignItems:'center',justifyContent:'center'},active:{borderColor:'#65e4e7',backgroundColor:'#203c56'},optionText:{color:'#b1bfca',fontSize:13,fontWeight:'600'},
 });
