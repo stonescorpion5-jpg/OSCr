@@ -23,9 +23,10 @@ export function useMixer() {
   const timers = useRef<ReturnType<typeof setInterval>[]>([]); const lastSeen = useRef(0);
   const session = useRef(0);
   function disconnect() { session.current++; scanController.current?.abort(); scanController.current = null; setDiscovering(false); setConnectedHost(undefined); timers.current.forEach(clearInterval); timers.current = []; transport.current?.close(); transport.current = null; mode.current = 'offline'; setStatus('offline'); setValues({}); }
-  // Scan once on mount; reconnects and rescans are explicit user actions.
+  // Start with a fully interactive local mixer; real-device discovery and
+  // connection remain explicit actions in Settings.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (Platform.OS !== 'web') void discover(); const sub = AppState.addEventListener('change', s => { if (s !== 'active' && mode.current !== 'demo') disconnect(); }); return () => { sub.remove(); disconnect(); }; }, []);
+  useEffect(() => { demo(); const sub = AppState.addEventListener('change', s => { if (s !== 'active' && mode.current !== 'demo') disconnect(); }); return () => { sub.remove(); disconnect(); }; }, []);
   async function discover() {
     disconnect(); setError(''); setDiscovered([]); setDiscoveryMessage('Searching the local network…');
     const token = session.current, controller = new AbortController(); scanController.current = controller; setDiscovering(true);
