@@ -140,6 +140,8 @@ function MixerApp() {
   </ScrollView>;
   const pagePadding = width < 600 ? 10 : 18;
   const mixerHeight = Math.max(0, mixerViewportHeight - pagePadding * 2);
+  const splitFocus = focused && width >= 600;
+  const channelDetails = <ChannelDetails key={`${selected.id}-${mixer.status}-${mixer.values[`${selected.id}/config/name`] ?? ''}`} strip={selected} mixer={mixer} onBack={() => { setControlDragActive(false); setFocused(false); }} onControlDragStateChange={setControlDragActive} />;
   return <SafeAreaView style={s.root}><StatusBar style="light" />
     <View style={s.topBar}>
       {phoneHeader
@@ -149,23 +151,26 @@ function MixerApp() {
           : <View style={s.topBarInner}>{logo}{tabs}{connection}{settingsControl}</View>}
     </View>
     <ScrollView
-      alwaysBounceVertical={focused && !controlDragActive && Platform.OS === 'ios'}
-      bounces={focused && !controlDragActive}
-      scrollEnabled={focused && !controlDragActive}
-      showsVerticalScrollIndicator={focused}
+      alwaysBounceVertical={focused && !splitFocus && !controlDragActive && Platform.OS === 'ios'}
+      bounces={focused && !splitFocus && !controlDragActive}
+      scrollEnabled={focused && !splitFocus && !controlDragActive}
+      showsVerticalScrollIndicator={focused && !splitFocus}
       onLayout={event => setMixerViewportHeight(event.nativeEvent.layout.height)}
       contentContainerStyle={[
         s.page,
         { padding: pagePadding },
-        focused ? { minHeight: Math.max(0, height - (phoneHeader ? 64 : compactBar ? 130 : 80)) } : s.mixerPage,
+        focused ? splitFocus ? s.focusPage : { minHeight: Math.max(0, height - (phoneHeader ? 64 : compactBar ? 130 : 80)) } : s.mixerPage,
+        splitFocus && { paddingBottom: pagePadding },
       ]}
     >
     {!!mixer.error && <Text accessibilityRole="alert" style={s.error}>{mixer.error}</Text>}
 
     {focused ? <>
-        <View style={[s.focusLayout, width < 600 && { flexDirection: 'column' }] }>
-          <View style={width < 600 ? { width: '100%' } : s.focusFader}><Fader compactMode strip={selected} mixer={mixer} selected onSelect={() => setFocused(false)} onInspect={() => setFocused(false)} mix={selected.id === output.id || (selected.group === 'Returns' && (mix.send ?? 0) > 6) ? undefined : mix} /></View>
-          <View style={s.focusControls}><ChannelDetails key={`${selected.id}-${mixer.status}-${mixer.values[`${selected.id}/config/name`] ?? ''}`} strip={selected} mixer={mixer} onBack={() => { setControlDragActive(false); setFocused(false); }} onControlDragStateChange={setControlDragActive} /></View>
+        <View style={[s.focusLayout, splitFocus ? { height: mixerHeight } : { flexDirection: 'column' }] }>
+          <View style={splitFocus ? s.focusFader : { width: '100%' }}><Fader compactMode fillHeight={splitFocus ? mixerHeight : undefined} strip={selected} mixer={mixer} selected onSelect={() => setFocused(false)} onInspect={() => setFocused(false)} mix={selected.id === output.id || (selected.group === 'Returns' && (mix.send ?? 0) > 6) ? undefined : mix} /></View>
+          {splitFocus
+            ? <ScrollView style={s.focusControls} contentContainerStyle={s.focusControlsContent} scrollEnabled={!controlDragActive} bounces={!controlDragActive} showsVerticalScrollIndicator>{channelDetails}</ScrollView>
+            : <View style={[s.focusControls, { width: '100%' }]}>{channelDetails}</View>}
         </View>
     </> : <>
     <View style={{ flexDirection: 'row', gap: 16, height: mixerHeight }}><ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 12 }} showsHorizontalScrollIndicator={false}><>{visibleStrips.map(strip => <Fader key={strip.id} fillHeight={mixerHeight} strip={strip} mix={strip.group === 'Returns' && (mix.send ?? 0) > 6 ? undefined : mix} mixer={mixer} selected={selected.id === strip.id} onSelect={() => setSelected(strip)} onInspect={() => inspect(strip)} />)}</></ScrollView><View style={width <= 600 ? s.mobileMaster : undefined}><Fader key={output.id} fillHeight={mixerHeight} strip={output} mixer={mixer} selected={selected.id === output.id} onSelect={() => setSelected(output)} onInspect={() => inspect(output)} /></View></View>
@@ -176,7 +181,7 @@ function MixerApp() {
 }
 export default function App() { return <SafeAreaProvider><MixerApp /></SafeAreaProvider>; }
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg }, page: { padding: 22, paddingBottom: 40, width: '100%', alignSelf: 'center' }, mixerPage: { flexGrow: 1 },
+  root: { flex: 1, backgroundColor: C.bg }, page: { padding: 22, paddingBottom: 40, width: '100%', alignSelf: 'center' }, mixerPage: { flexGrow: 1 }, focusPage: { flexGrow: 1 },
   topBar: { backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.border },
   topBarInner: { width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, gap: 8 },
   compactBar: { flexDirection: 'column', gap: 0 },
@@ -228,7 +233,7 @@ const s = StyleSheet.create({
   detailsHeader: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 },
   focusLayout: { flexDirection: 'row', alignItems: 'stretch', gap: 18, width: '100%' },
   focusFader: { width: 132, flexShrink: 0 },
-  focusControls: { flex: 1, minWidth: 0, width: '100%' },
+  focusControls: { flex: 1, minWidth: 0 }, focusControlsContent: { paddingBottom: 18 },
   details: { flexGrow: 1, padding: 12, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, borderRadius: 12 }, sectionTitle: { color: C.text, fontSize: 17, fontWeight: '600', marginBottom: 14 }, input: { borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: C.bg, color: C.text, padding: 14, minWidth: 120, marginVertical: 8 }, send: { width: 104, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: C.border, backgroundColor: C.bg }, mobileMaster: { flexDirection: 'row', alignItems: 'center' },
   error: { color: C.red, fontSize: 13, lineHeight: 20, marginVertical: 12 }, modalBackdrop: { flex: 1, backgroundColor: '#000b', justifyContent: 'center', alignItems: 'center', padding: 20 }, modal: { width: '100%', maxWidth: 480, padding: 24, borderRadius: 16, backgroundColor: C.panel, borderWidth: 1, borderColor: C.border, gap: 8 },
 });
