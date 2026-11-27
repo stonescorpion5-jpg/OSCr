@@ -1,7 +1,8 @@
 import { channelColor } from './src/mixer/colors';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, TextInput, Modal, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import Slider from './src/components/Slider';
 import InputEditor from './src/components/InputEditor';
 import { gainFromWire, headampRoot } from './src/mixer/input';
@@ -112,6 +113,11 @@ function MixerApp() {
   const [focused, setFocused] = useState(false);
   const [controlDragActive, setControlDragActive] = useState(false);
   const [mixerViewportHeight, setMixerViewportHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS === 'ios' && !Platform.isPad) {
+      void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    }
+  }, []);
   const inspect = (strip: Strip) => { setSelected(strip); setFocused(true); };
   const { width, height } = useWindowDimensions(); const ready = mixer.status === 'connected' || mixer.status === 'demo';
   const output = mix.master;
