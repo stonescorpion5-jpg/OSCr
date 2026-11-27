@@ -53,11 +53,17 @@ function SignalOverview({ strip: sourceStrip, mixer, onSelect }: { strip: Strip;
     <View style={[s.signalRow, s.signalLastRow]}><Text style={s.signalLabel}>PAN</Text><MiniPan value={pan} color={strip.color} supported={!strip.id.startsWith('/fxsend/')} /></View>
   </Pressable>;
 }
-function Fader({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, compactMode = false }: { compactMode?: boolean; strip: Strip; mixer: Mixer; selected: boolean; onSelect: () => void; onInspect?: () => void; mix?: MixTab }) {
+function Fader({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, compactMode = false, fillHeight }: { compactMode?: boolean; fillHeight?: number; strip: Strip; mixer: Mixer; selected: boolean; onSelect: () => void; onInspect?: () => void; mix?: MixTab }) {
   const strip = { ...sourceStrip, color: channelColor(mixer.values[`${sourceStrip.id}/config/color`], sourceStrip.color) };
   const { height, width } = useWindowDimensions();
   const compact = width < 600 && compactMode;
-  const travel = Math.max(140, Math.min(600, height - 460));
+  // Phone strips include labels, overview controls, and mute/reset actions above and
+  // below the fader. Keep their travel short enough to fit on a portrait screen.
+  const maxTravel = width < 600 ? 280 : 600;
+  const reservedHeight = width < 600 ? 500 : 460;
+  const travel = Math.max(140, Math.min(maxTravel, height - reservedHeight));
+  const [wellHeight, setWellHeight] = useState(0);
+  const sliderTravel = fillHeight ? Math.max(60, wellHeight) : travel;
   const base = strip.id; const levelPath = mix?.send ? `${base}/mix/${String(mix.send).padStart(2, '0')}/level` : `${base}/mix/fader`;
   const levelName = mix?.send ? `${strip.label} to ${mix.label}` : `${strip.label} level`;
   const raw = mixer.values[levelPath]; const value = typeof raw === 'number' ? raw : undefined;
@@ -66,23 +72,23 @@ function Fader({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, 
   const solo = soloAddress ? mixer.values[soloAddress] : undefined;
   const name = mixer.values[`${base}/config/name`];
   if (compact) return <View style={[s.strip, { width: '100%', borderColor: strip.color, gap: 6 }]}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.body}>{name || 'Untitled'}</Text></View><Text style={s.body}>{value === undefined ? '—' : levelLabel(value)} dB</Text><Button text="SOLO" active={solo === 1} disabled={solo === undefined} onPress={() => { if (soloAddress) mixer.write(soloAddress, solo === 1 ? 0 : 1, 'i'); }} /><Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} /></View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.body}>{name || 'Untitled'}</Text></View><Text style={s.body}>{value === undefined ? '—' : levelLabel(value)} dB</Text><Button text="SOLO" active={solo === 1} disabled={solo === undefined} onPress={() => { if (soloAddress) mixer.write(soloAddress, solo === 1 ? 0 : 1, 'i'); }} /><Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} tone="red" onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} /></View>
     <Slider accessibilityLabel={levelName} style={{ width: '100%', height: 44 }} minimumValue={0} maximumValue={1} value={value ?? 0} disabled={value === undefined} minimumTrackTintColor={strip.color} maximumTrackTintColor="#303f4b" thumbTintColor="#edf4f6" onValueChange={v => mixer.write(levelPath, v)} />
   </View>;
-  return <View style={[s.strip, compact && { width: '100%' }, selected && { borderColor: strip.color }]}>
+  return <View style={[s.strip, fillHeight !== undefined && { height: fillHeight }, compact && { width: '100%' }, selected && { borderColor: strip.color }]}>
     <Pressable accessibilityRole="button" onPress={onSelect} style={[s.scribble, { borderTopColor: strip.color }]}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.channelName}>{name || 'Untitled'}</Text></Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={`${strip.label} solo`} accessibilityState={{ selected: solo === 1 }} disabled={!soloAddress || (solo !== 0 && solo !== 1)} onPress={() => { if (soloAddress) mixer.write(soloAddress, solo === 1 ? 0 : 1, 'i'); }} style={[s.soloButton, solo === 1 && s.soloActive, solo === undefined && { opacity: .35 }]}><Text style={[s.soloText, solo === 1 && { color: '#f7cf74' }]}>SOLO</Text></Pressable>
     {!compact && <SignalOverview strip={strip} mixer={mixer} onSelect={onInspect ?? onSelect} />}
     <Text style={s.db}>{value === undefined ? '—' : levelLabel(value)} <Text style={s.unit}>dB</Text></Text>
-    <View style={compact ? { height: 44, width: '100%' } : [s.faderWell, { height: travel }] }>
+    <View onLayout={fillHeight === undefined ? undefined : event => setWellHeight(event.nativeEvent.layout.height)} style={compact ? { height: 44, width: '100%' } : [s.faderWell, fillHeight === undefined ? { height: travel } : s.faderWellFill]}>
       {!compact && <View style={s.scale}>{['+10', '0', '−10', '−30', '−∞'].map(t => <Text key={t} style={s.scaleText}>{t} ─</Text>)}</View>}
-      <Slider accessibilityLabel={levelName} style={compact ? { width: '100%', height: 44 } : [s.verticalSlider, { width: travel - 12, left: (110 - (travel - 12)) / 2, top: (travel - 40) / 2 }]} minimumValue={0} maximumValue={1} value={value ?? 0} disabled={value === undefined} minimumTrackTintColor={strip.color} maximumTrackTintColor="#303f4b" thumbTintColor="#edf4f6" onValueChange={v => mixer.write(levelPath, v)} />
+      <Slider accessibilityLabel={levelName} style={compact ? { width: '100%', height: 44 } : [s.verticalSlider, { width: sliderTravel - 12, left: (110 - (sliderTravel - 12)) / 2, top: (sliderTravel - 40) / 2 }]} minimumValue={0} maximumValue={1} value={value ?? 0} disabled={value === undefined} minimumTrackTintColor={strip.color} maximumTrackTintColor="#303f4b" thumbTintColor="#edf4f6" onValueChange={v => mixer.write(levelPath, v)} />
     </View>
-    <Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} />
+    <Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} tone="red" onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} />
     <Pressable accessibilityRole="button" onPress={() => value !== undefined && mixer.write(levelPath, .75)} disabled={value === undefined}><Text style={s.reset}>SET 0 dB</Text></Pressable>
   </View>;
 }
-function ChannelDetails({ strip, mixer, onBack }: { strip: Strip; mixer: Mixer; onBack: () => void }) {
+function ChannelDetails({ strip, mixer, onBack, onControlDragStateChange }: { strip: Strip; mixer: Mixer; onBack: () => void; onControlDragStateChange: (dragging: boolean) => void }) {
   const input = strip.group === 'Inputs';
   const isReturn = strip.group === 'Returns';
   const hasDynamics = input || strip.id === '/lr' || strip.id.startsWith('/bus/');
@@ -96,7 +102,7 @@ function ChannelDetails({ strip, mixer, onBack }: { strip: Strip; mixer: Mixer; 
     {tab === 'Output' && <OutputEditor id={strip.id} mixer={mixer} />}
     {tab === 'Insert' && <View accessibilityLabel="Channel insert controls"><Text style={s.description}>Insert controls are not implemented yet.</Text></View>}
     {tab === 'Dynamics' && <DynamicsEditor id={strip.id} mixer={mixer} />}
-    {tab === 'EQ' && <EqEditor id={strip.id} mixer={mixer} />}
+    {tab === 'EQ' && <EqEditor id={strip.id} mixer={mixer} onDragStateChange={onControlDragStateChange} />}
   </View>;
 }
 function MixerApp() {
@@ -104,6 +110,8 @@ function MixerApp() {
   const [mix, setMix] = useState(mixTabs[0]);
   const [selected, setSelected] = useState(strips[0]);
   const [focused, setFocused] = useState(false);
+  const [controlDragActive, setControlDragActive] = useState(false);
+  const [mixerViewportHeight, setMixerViewportHeight] = useState(0);
   const inspect = (strip: Strip) => { setSelected(strip); setFocused(true); };
   const { width, height } = useWindowDimensions(); const ready = mixer.status === 'connected' || mixer.status === 'demo';
   const output = mix.master;
@@ -121,20 +129,33 @@ function MixerApp() {
   const tabs = <ScrollView horizontal style={s.topTabs} contentContainerStyle={s.topTabsContent} showsHorizontalScrollIndicator={false}>
     {mixTabs.map(tab => <Pressable key={tab.label} accessibilityRole="tab" accessibilityState={{ selected: mix.label === tab.label }} onPress={() => { setMix(tab); setSelected(strips[0]); setFocused(false); }} style={[s.topTab, mix.label === tab.label && s.topTabSelected]}><Text style={[s.topTabText, mix.label === tab.label && s.topTabTextSelected]}>{tab.label}</Text></Pressable>)}
   </ScrollView>;
+  const pagePadding = width < 600 ? 10 : 18;
+  const mixerHeight = Math.max(0, mixerViewportHeight - pagePadding * 2);
   return <SafeAreaView style={s.root}><StatusBar style="light" />
     <View style={s.topBar}>
       {compactBar ? <View style={[s.topBarInner, s.compactBar]}><View style={s.topMeta}>{logo}<View style={{ flex: 1 }} />{connection}{settingsControl}</View><View style={s.compactTabs}>{tabs}</View></View> : <View style={s.topBarInner}>{logo}{tabs}{connection}{settingsControl}</View>}
     </View>
-    <ScrollView contentContainerStyle={[s.page, { padding: width < 600 ? 10 : 18, minHeight: Math.max(0, height - (compactBar ? 130 : 80)) }]}>
+    <ScrollView
+      alwaysBounceVertical={focused && !controlDragActive && Platform.OS === 'ios'}
+      bounces={focused && !controlDragActive}
+      scrollEnabled={focused && !controlDragActive}
+      showsVerticalScrollIndicator={focused}
+      onLayout={event => setMixerViewportHeight(event.nativeEvent.layout.height)}
+      contentContainerStyle={[
+        s.page,
+        { padding: pagePadding },
+        focused ? { minHeight: Math.max(0, height - (compactBar ? 130 : 80)) } : s.mixerPage,
+      ]}
+    >
     {!!mixer.error && <Text accessibilityRole="alert" style={s.error}>{mixer.error}</Text>}
 
     {focused ? <>
         <View style={[s.focusLayout, width < 600 && { flexDirection: 'column' }] }>
           <View style={width < 600 ? { width: '100%' } : s.focusFader}><Fader compactMode strip={selected} mixer={mixer} selected onSelect={() => setFocused(false)} onInspect={() => setFocused(false)} mix={selected.id === output.id || (selected.group === 'Returns' && (mix.send ?? 0) > 6) ? undefined : mix} /></View>
-          <View style={s.focusControls}><ChannelDetails key={`${selected.id}-${mixer.status}-${mixer.values[`${selected.id}/config/name`] ?? ''}`} strip={selected} mixer={mixer} onBack={() => setFocused(false)} /></View>
+          <View style={s.focusControls}><ChannelDetails key={`${selected.id}-${mixer.status}-${mixer.values[`${selected.id}/config/name`] ?? ''}`} strip={selected} mixer={mixer} onBack={() => { setControlDragActive(false); setFocused(false); }} onControlDragStateChange={setControlDragActive} /></View>
         </View>
     </> : <>
-    <View style={{ flexDirection: 'row', gap: 16 }}><ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 12 }} showsHorizontalScrollIndicator={false}><>{visibleStrips.map(strip => <Fader key={`${mix.label}-${strip.id}`} strip={strip} mix={strip.group === 'Returns' && (mix.send ?? 0) > 6 ? undefined : mix} mixer={mixer} selected={selected.id === strip.id} onSelect={() => setSelected(strip)} onInspect={() => inspect(strip)} />)}</></ScrollView><View style={width <= 600 ? s.mobileMaster : undefined}><Fader key={output.id} strip={output} mixer={mixer} selected={selected.id === output.id} onSelect={() => setSelected(output)} onInspect={() => inspect(output)} /></View></View>
+    <View style={{ flexDirection: 'row', gap: 16, height: mixerHeight }}><ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 12 }} showsHorizontalScrollIndicator={false}><>{visibleStrips.map(strip => <Fader key={strip.id} fillHeight={mixerHeight} strip={strip} mix={strip.group === 'Returns' && (mix.send ?? 0) > 6 ? undefined : mix} mixer={mixer} selected={selected.id === strip.id} onSelect={() => setSelected(strip)} onInspect={() => inspect(strip)} />)}</></ScrollView><View style={width <= 600 ? s.mobileMaster : undefined}><Fader key={output.id} fillHeight={mixerHeight} strip={output} mixer={mixer} selected={selected.id === output.id} onSelect={() => setSelected(output)} onInspect={() => inspect(output)} /></View></View>
     </>}
   </ScrollView>
   <Modal visible={settings} transparent animationType="fade" onRequestClose={() => setSettings(false)}><View style={s.modalBackdrop}><View style={s.modal}><Text style={s.eyebrow}>SETTINGS / LOCAL NETWORK</Text><Text style={s.title}>Connect your XR18</Text><Text style={s.description}>Join the mixer’s Wi-Fi or the router it’s connected to. Enter the mixer’s IP address below.</Text><View style={s.discoveryBox}><View style={s.row}><Text style={s.body}>Automatic discovery</Text><Button text={mixer.discovering ? 'Searching…' : 'Find mixer'} disabled={Platform.OS === 'web' || mixer.discovering || mixer.status === 'connected' || mixer.status === 'connecting'} onPress={() => { void mixer.discover(); }} /></View><Text style={s.description}>{Platform.OS === 'web' ? 'Available in iOS/Android development builds. One XR18 found connects automatically; multiple results let you choose.' : mixer.discoveryMessage || 'The app searches on launch and auto-connects when one XR18 responds.'}</Text>{mixer.discovered.length > 1 && mixer.discovered.map(found => <Button key={found.host} text={`${found.name} · ${found.host}`} disabled={mixer.status === 'connecting' || mixer.status === 'connected'} onPress={() => { setHost(found.host); void mixer.connect(found.host); }} />)}</View><Text style={s.body}>Mixer IP address</Text><TextInput accessibilityLabel="Mixer IP address" value={mixer.connectedHost ?? host} onChangeText={setHost} editable={mixer.status === 'offline' || mixer.status === 'demo'} keyboardType="decimal-pad" autoCapitalize="none" autoCorrect={false} style={s.input} /><Text style={s.small}>OSC port 10024 · iOS / Android development build required</Text>{!!mixer.error && <Text style={s.error}>{mixer.error}</Text>}<View style={s.wrap}><Button text={mixer.status === 'connected' || mixer.status === 'connecting' ? 'Disconnect' : 'Connect'} active onPress={() => { if (mixer.status === 'connected' || mixer.status === 'connecting') mixer.disconnect(); else void mixer.connect(host.trim()); }} /><Button text="Demo mode" onPress={() => { mixer.demo(); setSettings(false); }} /><Button text="Close" onPress={() => setSettings(false)} /></View><Text style={s.description}>Connecting reads the current mix. Controls send changes only when you adjust them. The app disconnects when sent to the background.</Text></View></View></Modal>
@@ -142,7 +163,7 @@ function MixerApp() {
 }
 export default function App() { return <SafeAreaProvider><MixerApp /></SafeAreaProvider>; }
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg }, page: { padding: 22, paddingBottom: 40, width: '100%', alignSelf: 'center' },
+  root: { flex: 1, backgroundColor: C.bg }, page: { padding: 22, paddingBottom: 40, width: '100%', alignSelf: 'center' }, mixerPage: { flexGrow: 1 },
   topBar: { backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.border },
   topBarInner: { width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12, gap: 8 },
   compactBar: { flexDirection: 'column', gap: 0 },
@@ -182,7 +203,7 @@ const s = StyleSheet.create({
   eqLine: { height: 12, flex: 1, justifyContent: 'center', marginHorizontal: 4 },
   eqStroke: { height: 1, backgroundColor: '#46525d' },
   strip: { width: 132, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: C.panel, padding: 10 }, scribble: { borderTopWidth: 3, paddingTop: 12, paddingBottom: 14 }, channelName: { color: C.text, fontSize: 14, fontWeight: '600', marginTop: 7 }, db: { color: C.text, textAlign: 'center', fontSize: 22, fontVariant: ['tabular-nums'], marginTop: 4 }, unit: { color: C.muted, fontSize: 10 },
-  faderWell: { height: 260, width: 110, position: 'relative', marginVertical: 12 }, scale: { position: 'absolute', left: 2, top: 9, bottom: 9, justifyContent: 'space-between' }, scaleText: { color: '#7d8d9a', fontSize: 9 }, verticalSlider: { width: 248, height: 40, position: 'absolute', left: -60, top: 110, transform: [{ rotate: '-90deg' }] }, panLabel: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18 }, reset: { color: C.muted, fontSize: 9, textAlign: 'center', paddingTop: 14, paddingBottom: 4, letterSpacing: 1 },
+  faderWell: { height: 260, width: 110, position: 'relative', marginVertical: 12 }, faderWellFill: { flex: 1, minHeight: 60 }, scale: { position: 'absolute', left: 2, top: 9, bottom: 9, justifyContent: 'space-between' }, scaleText: { color: '#7d8d9a', fontSize: 9 }, verticalSlider: { width: 248, height: 40, position: 'absolute', left: -60, top: 110, transform: [{ rotate: '-90deg' }] }, panLabel: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18 }, reset: { color: C.muted, fontSize: 9, textAlign: 'center', paddingTop: 14, paddingBottom: 4, letterSpacing: 1 },
   detailTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, borderBottomWidth: 1, borderBottomColor: C.border, paddingBottom: 12, marginBottom: 18 },
   controlCard: { padding: 16, width: 260, maxWidth: '100%', borderRadius: 8, borderWidth: 1, borderColor: C.border, backgroundColor: C.bg },
   controlTitle: { color: C.text, fontSize: 14, fontWeight: '600', marginBottom: 14 },

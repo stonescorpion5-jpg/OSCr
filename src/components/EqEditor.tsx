@@ -7,21 +7,26 @@ import type { useMixer } from '../mixer/useMixer';
 const colors = ['#69dfd0', '#7caaff', '#c49bff', '#f0bc73', '#f18fab', '#b4d775'];
 const H = 280, L = 36, R = 18, T = 20, B = 32;
 const dbY = (db: number) => T + (15 - Math.max(-15, Math.min(15, db))) / 30 * (H - T - B);
-function BandHandle({ band, width, selected, editable, onSelect, onChange }: { band: EqBand; width: number; selected: boolean; editable: boolean; onSelect: () => void; onChange: (f: number, g: number) => void }) {
-  const latest = useRef({ band, width, onSelect, onChange, editable });
-  useLayoutEffect(() => { latest.current = { band, width, onSelect, onChange, editable }; }, [band, width, onSelect, onChange, editable]);
+function BandHandle({ band, width, selected, editable, onSelect, onChange, onDragStateChange }: { band: EqBand; width: number; selected: boolean; editable: boolean; onSelect: () => void; onChange: (f: number, g: number) => void; onDragStateChange: (dragging: boolean) => void }) {
+  const latest = useRef({ band, width, onSelect, onChange, onDragStateChange, editable });
+  useLayoutEffect(() => { latest.current = { band, width, onSelect, onChange, onDragStateChange, editable }; }, [band, width, onSelect, onChange, onDragStateChange, editable]);
   const origin = useRef({ f: 0, g: 0 });
   // PanResponder stores these callbacks; ref reads happen only during gestures.
   // eslint-disable-next-line react-hooks/refs
   const [drag] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => latest.current.editable,
-    onPanResponderGrant: () => { const b = latest.current.band; origin.current = { f: frequencyToWire(b.frequency), g: gainToWire(b.gain) }; latest.current.onSelect(); },
+    onStartShouldSetPanResponderCapture: () => latest.current.editable,
+    onMoveShouldSetPanResponder: () => latest.current.editable,
+    onMoveShouldSetPanResponderCapture: () => latest.current.editable,
+    onPanResponderGrant: () => { const v = latest.current; const b = v.band; origin.current = { f: frequencyToWire(b.frequency), g: gainToWire(b.gain) }; v.onDragStateChange(true); v.onSelect(); },
     onPanResponderMove: (_, gesture) => { const v = latest.current; if (v.editable) v.onChange(clamp01(origin.current.f + gesture.dx / (v.width - L - R)), clamp01(origin.current.g - gesture.dy / (H - T - B))); },
+    onPanResponderRelease: () => latest.current.onDragStateChange(false),
+    onPanResponderTerminate: () => latest.current.onDragStateChange(false),
     onPanResponderTerminationRequest: () => false,
   }));
   return <View {...drag.panHandlers} accessibilityLabel={`EQ band ${band.index} point`} style={[s.handle, { left: L + frequencyToWire(band.frequency) * (width - L - R) - 18, top: dbY(band.type === 0 || band.type === 5 ? 0 : band.gain) - 18, borderColor: colors[band.index - 1], backgroundColor: selected ? '#25484e' : '#10282f', opacity: editable ? 1 : .4 }]}><Text style={{ color: colors[band.index - 1], fontSize: 12, fontWeight: '700' }}>{band.index}</Text></View>;
 }
-export default function EqEditor({ id, mixer }: { id: string; mixer: ReturnType<typeof useMixer> }) {
+export default function EqEditor({ id, mixer, onDragStateChange }: { id: string; mixer: ReturnType<typeof useMixer>; onDragStateChange: (dragging: boolean) => void }) {
   const [width, setWidth] = useState(600), [selected, setSelected] = useState(1);
   const bands = readBands(id, mixer.values), band = bands[selected - 1] ?? bands[0];
   const enabled = mixer.values[`${id}/eq/on`], lowCut = mixer.values[`${id}/preamp/hpon`], mode = mixer.values[`${id}/eq/mode`];
@@ -44,7 +49,7 @@ export default function EqEditor({ id, mixer }: { id: string; mixer: ReturnType<
         {[20,100,1000,10000,20000].map(f => <SvgText key={f} x={hzX(f)} y={H - 10} textAnchor={f === 20000 ? 'end' : 'middle'} fill="#67939c" fontSize="10">{f >= 1000 ? `${f / 1000}k` : f}</SvgText>)}
         {ready && <><Path d={`${total} L${width - R},${baseline} L${L},${baseline} Z`} fill="url(#eqFill)" />{bands.map(b => <Path key={b.index} d={curve([b])} fill="none" stroke={colors[b.index - 1]} strokeWidth="1" opacity={enabled === 1 ? .45 : .18} />)}<Path d={enabled === 1 ? total : `M${L},${baseline} L${width - R},${baseline}`} stroke="#65e4e7" strokeWidth="2.5" fill="none" /></>}
       </Svg>
-      {ready && bands.map(b => <BandHandle key={b.index} band={b} width={width} selected={selected === b.index} editable={editable} onSelect={() => setSelected(b.index)} onChange={(f,g) => { if (editable) { mixer.write(`${id}/eq/${b.index}/f`, f); if (b.type !== 0 && b.type !== 5) mixer.write(`${id}/eq/${b.index}/g`, g); } }} />)}
+      {ready && bands.map(b => <BandHandle key={b.index} band={b} width={width} selected={selected === b.index} editable={editable} onSelect={() => setSelected(b.index)} onDragStateChange={onDragStateChange} onChange={(f,g) => { if (editable) { mixer.write(`${id}/eq/${b.index}/f`, f); if (b.type !== 0 && b.type !== 5) mixer.write(`${id}/eq/${b.index}/g`, g); } }} />)}
       {!ready && <View style={s.graphMessage}><Text style={s.hint}>{parametric || mode === undefined ? 'Connect your mixer or start demo mode to load EQ bands.' : 'Select PEQ mode on the mixer to edit its parametric bands.'}</Text></View>}
     </View>
     <View style={s.bandRow}>{bands.map(b => <Pressable key={b.index} accessibilityRole="button" accessibilityLabel={`Select EQ band ${b.index}`} onPress={() => setSelected(b.index)} style={[s.bandButton, selected === b.index && { borderColor: colors[b.index - 1], backgroundColor: '#1d3039' }]}><Text style={{ color: colors[b.index - 1], fontSize: 12 }}>Band {b.index}</Text><Text style={s.hint}>{b.ready ? fmtHz(b.frequency) : '—'}</Text></Pressable>)}</View>
