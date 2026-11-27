@@ -118,6 +118,7 @@ function MixerApp() {
   const visibleStrips = mix.send
     ? [...strips.filter(strip => strip.group === 'Inputs'), ...strips.filter(strip => mix.send! <= 6 ? strip.group === 'Returns' : strip.id === `/rtn/${mix.send! - 6}`)]
     : strips.filter(strip => strip.group === 'Inputs' || strip.group === 'Returns');
+  const phoneHeader = Platform.OS === 'ios' && !Platform.isPad;
   const compactBar = width < 1100;
   const logo = <View style={s.barLogo}><Text style={s.brand}>OSC<Text style={{ color: C.green }}>r</Text></Text><Text style={s.brandSub}>/ X AIR CONTROL</Text></View>;
   const connection = <Pressable accessibilityRole="button" accessibilityLabel="Connection status" accessibilityHint="Open connection and demo options" onPress={() => setSettings(true)} style={({ pressed }) => [s.connectionBadge, pressed && s.active]}>
@@ -133,7 +134,11 @@ function MixerApp() {
   const mixerHeight = Math.max(0, mixerViewportHeight - pagePadding * 2);
   return <SafeAreaView style={s.root}><StatusBar style="light" />
     <View style={s.topBar}>
-      {compactBar ? <View style={[s.topBarInner, s.compactBar]}><View style={s.topMeta}>{logo}<View style={{ flex: 1 }} />{connection}{settingsControl}</View><View style={s.compactTabs}>{tabs}</View></View> : <View style={s.topBarInner}>{logo}{tabs}{connection}{settingsControl}</View>}
+      {phoneHeader
+        ? <View style={s.topBarInner}>{tabs}{settingsControl}</View>
+        : compactBar
+          ? <View style={[s.topBarInner, s.compactBar]}><View style={s.topMeta}>{logo}<View style={{ flex: 1 }} />{connection}{settingsControl}</View><View style={s.compactTabs}>{tabs}</View></View>
+          : <View style={s.topBarInner}>{logo}{tabs}{connection}{settingsControl}</View>}
     </View>
     <ScrollView
       alwaysBounceVertical={focused && !controlDragActive && Platform.OS === 'ios'}
@@ -144,7 +149,7 @@ function MixerApp() {
       contentContainerStyle={[
         s.page,
         { padding: pagePadding },
-        focused ? { minHeight: Math.max(0, height - (compactBar ? 130 : 80)) } : s.mixerPage,
+        focused ? { minHeight: Math.max(0, height - (phoneHeader ? 64 : compactBar ? 130 : 80)) } : s.mixerPage,
       ]}
     >
     {!!mixer.error && <Text accessibilityRole="alert" style={s.error}>{mixer.error}</Text>}
