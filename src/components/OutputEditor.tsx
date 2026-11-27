@@ -1,12 +1,51 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Polygon } from 'react-native-svg';
 import Slider from './Slider';
 import type { useMixer } from '../mixer/useMixer';
 import { toggleGroup, weightFromWire } from '../mixer/output';
-type Props = { id: string; mixer: ReturnType<typeof useMixer> };
+type Props = { id: string; mixer: ReturnType<typeof useMixer>; onDragStateChange: (dragging: boolean) => void };
 const blue = '#7caaff';
-export default function OutputEditor({ id, mixer }: Props) {
+function PanDisplay({ value, disabled, onChange, onDragStateChange }: { value: number; disabled: boolean; onChange: (value: number) => void; onDragStateChange: (dragging: boolean) => void }) {
+  const [width, setWidth] = useState(1);
+  const latest = useRef({ value, disabled, onChange, onDragStateChange, width });
+  useLayoutEffect(() => { latest.current = { value, disabled, onChange, onDragStateChange, width }; }, [value, disabled, onChange, onDragStateChange, width]);
+  const origin = useRef(value);
+  // Gesture callbacks retain a stable responder; current values are read from refs.
+  // eslint-disable-next-line react-hooks/refs
+  const [drag] = useState(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => !latest.current.disabled,
+    onStartShouldSetPanResponderCapture: () => !latest.current.disabled,
+    onMoveShouldSetPanResponder: () => !latest.current.disabled,
+    onMoveShouldSetPanResponderCapture: () => !latest.current.disabled,
+    onPanResponderGrant: () => { origin.current = latest.current.value; latest.current.onDragStateChange(true); },
+    onPanResponderMove: (_, gesture) => { const v = latest.current; if (!v.disabled) v.onChange(Math.max(0, Math.min(1, origin.current + gesture.dx / v.width))); },
+    onPanResponderRelease: () => latest.current.onDragStateChange(false),
+    onPanResponderTerminate: () => latest.current.onDragStateChange(false),
+    onPanResponderTerminationRequest: () => false,
+  }));
+  return <View
+    {...drag.panHandlers}
+    accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+    accessibilityHint="Drag left or right to adjust pan"
+    accessibilityLabel="Output pan / balance"
+    accessibilityRole="adjustable"
+    accessibilityState={{ disabled }}
+    accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100), text: Math.abs(value - .5) < .005 ? 'Center' : `${value < .5 ? 'Left' : 'Right'} ${Math.round(Math.abs(value - .5) * 200)}` }}
+    onAccessibilityAction={event => !disabled && onChange(Math.max(0, Math.min(1, value + (event.nativeEvent.actionName === 'increment' ? .01 : -.01))))}
+    onLayout={event => setWidth(Math.max(1, event.nativeEvent.layout.width))}
+    style={[s.display, disabled && s.disabled]}
+  >
+    <Svg width="100%" height={110} viewBox="0 0 400 110" preserveAspectRatio="none" pointerEvents="none">
+      <Polygon points="0,5 200,55 0,105" fill={blue} fillOpacity={.35} />
+      <Polygon points="400,5 200,55 400,105" fill={blue} fillOpacity={.35} />
+      {Array.from({ length: 65 }, (_, i) => <Line key={i} x1={i * 6.25} x2={i * 6.25} y1={5} y2={105} stroke="#101b25" strokeWidth={2} />)}
+      <Line x1={200} x2={200} y1={0} y2={110} stroke="#526575" strokeDasharray="3 3" />
+      <Line x1={value * 400} x2={value * 400} y1={0} y2={110} stroke="#edf4f6" strokeWidth={2} />
+    </Svg>
+  </View>;
+}
+export default function OutputEditor({ id, mixer, onDragStateChange }: Props) {
   const read = (suffix: string) => { const value = mixer.values[`${id}/${suffix}`]; return typeof value === 'number' ? value : undefined; };
   const input = id.startsWith('/ch/');
   const hasPan = !id.startsWith('/fxsend/');
@@ -19,16 +58,7 @@ export default function OutputEditor({ id, mixer }: Props) {
   return <View style={s.layout}>
     {hasPan && <View style={[s.panel, s.panPanel]}>
       <Text style={s.title}>{id === '/lr' || id.startsWith('/rtn/') ? 'BALANCE' : 'PAN'}</Text>
-      <View accessibilityRole="image" accessibilityLabel={`Pan ${pan === undefined ? 'unavailable' : Math.round((pan - .5) * 200)}`} style={s.display}>
-        <Svg width="100%" height={110} viewBox="0 0 400 110" preserveAspectRatio="none">
-          <Polygon points="0,5 200,55 0,105" fill={blue} fillOpacity={.35} />
-          <Polygon points="400,5 200,55 400,105" fill={blue} fillOpacity={.35} />
-          {Array.from({ length: 65 }, (_, i) => <Line key={i} x1={i * 6.25} x2={i * 6.25} y1={5} y2={105} stroke="#101b25" strokeWidth={2} />)}
-          <Line x1={200} x2={200} y1={0} y2={110} stroke="#526575" strokeDasharray="3 3" />
-          {pan !== undefined && <Line x1={pan * 400} x2={pan * 400} y1={0} y2={110} stroke="#edf4f6" strokeWidth={2} />}
-        </Svg>
-      </View>
-      <Slider accessibilityLabel="Output pan / balance" value={pan ?? .5} disabled={pan === undefined} minimumValue={0} maximumValue={1} minimumTrackTintColor={blue} maximumTrackTintColor="#26323d" thumbTintColor={blue} onValueChange={v => mixer.write(`${id}/mix/pan`, v)} />
+      <PanDisplay value={pan ?? .5} disabled={pan === undefined} onChange={v => mixer.write(`${id}/mix/pan`, v)} onDragStateChange={onDragStateChange} />
       <View style={s.labels}><Text style={s.small}>L</Text><Text style={s.value}>{pan === undefined ? '—' : Math.abs(pan - .5) < .005 ? 'CENTER' : `${pan < .5 ? 'L' : 'R'} ${Math.round(Math.abs(pan - .5) * 200)}`}</Text><Text style={s.small}>R</Text></View>
       {hasLr && <View style={s.assignment}><Text style={s.title}>MAIN STEREO</Text>{button('LR', lr === 1, lr === undefined, () => mixer.write(`${id}/mix/lr`, lr === 1 ? 0 : 1, 'i'))}</View>}
     </View>}
