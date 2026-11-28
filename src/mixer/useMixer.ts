@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { createTransport, discoverMixers, type Transport } from './transport';
 import { queryPaths, strips, master } from './model';
+import { fxAlgorithms, fxParameterPath, fxTypePath } from './fx';
 import type { Argument } from './osc';
 export type Status = 'offline' | 'connecting' | 'connected' | 'demo';
 export function useMixer() {
@@ -79,7 +80,12 @@ export function useMixer() {
         const root = `${s.id}/mix/${String(n).padStart(2, '0')}`;
         initial[`${root}/level`] = 0; initial[`${root}/tap`] = n <= 6 ? 2 : 4;
       }
-    }); setValues(initial); mode.current = 'demo'; setStatus('demo');
+    });
+    [0, 1, 2, 3].forEach((type, index) => {
+      initial[fxTypePath(index + 1)] = type;
+      fxAlgorithms[type].parameters.forEach((parameter, number) => { initial[fxParameterPath(index + 1, number + 1)] = parameter.defaultValue; });
+    });
+    setValues(initial); mode.current = 'demo'; setStatus('demo');
   }
   async function connect(host: string) {
     disconnect(); setError('');
