@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, TextInput, Modal, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import Slider from './src/components/Slider';
+import FaderSlider from './src/components/FaderSlider';
 import InputEditor from './src/components/InputEditor';
 import { gainFromWire, headampRoot } from './src/mixer/input';
 import SendsEditor from './src/components/SendsEditor';
@@ -75,7 +75,7 @@ function Fader({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, 
   const name = mixer.values[`${base}/config/name`];
   if (compact) return <View style={[s.strip, { width: '100%', borderColor: strip.color, gap: 6 }]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.body}>{name || 'Untitled'}</Text></View><Text style={s.body}>{value === undefined ? '—' : levelLabel(value)} dB</Text><Button text="SOLO" active={solo === 1} disabled={solo === undefined} onPress={() => { if (soloAddress) mixer.write(soloAddress, solo === 1 ? 0 : 1, 'i'); }} /><Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} tone="red" onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} /></View>
-    <Slider accessibilityLabel={levelName} style={{ width: '100%', height: 44 }} minimumValue={0} maximumValue={1} value={value ?? 0} disabled={value === undefined} minimumTrackTintColor={strip.color} maximumTrackTintColor="#303f4b" thumbTintColor="#edf4f6" onValueChange={v => mixer.write(levelPath, v)} />
+    <FaderSlider accessibilityLabel={levelName} color={strip.color} orientation="horizontal" style={{ width: '100%', height: 44 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
   </View>;
   return <View style={[s.strip, fillHeight !== undefined && { height: fillHeight }, compact && { width: '100%' }, selected && { borderColor: strip.color }]}>
     <Pressable accessibilityRole="button" onPress={onSelect} style={[s.scribble, { borderTopColor: strip.color }]}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.channelName}>{name || 'Untitled'}</Text></Pressable>
@@ -84,7 +84,7 @@ function Fader({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, 
     <Text style={s.db}>{value === undefined ? '—' : levelLabel(value)} <Text style={s.unit}>dB</Text></Text>
     <View onLayout={fillHeight === undefined ? undefined : event => setWellHeight(event.nativeEvent.layout.height)} style={compact ? { height: 44, width: '100%' } : [s.faderWell, fillHeight === undefined ? { height: travel } : s.faderWellFill]}>
       {!compact && <View style={s.scale}>{['+10', '0', '−10', '−30', '−∞'].map(t => <Text key={t} style={s.scaleText}>{t} ─</Text>)}</View>}
-      <Slider accessibilityLabel={levelName} style={compact ? { width: '100%', height: 44 } : [s.verticalSlider, { width: sliderTravel - 12, left: (110 - (sliderTravel - 12)) / 2, top: (sliderTravel - 40) / 2 }]} minimumValue={0} maximumValue={1} value={value ?? 0} disabled={value === undefined} minimumTrackTintColor={strip.color} maximumTrackTintColor="#303f4b" thumbTintColor="#edf4f6" onValueChange={v => mixer.write(levelPath, v)} />
+      <FaderSlider accessibilityLabel={levelName} color={strip.color} orientation={compact ? 'horizontal' : 'vertical'} style={compact ? { width: '100%', height: 44 } : { width: 44, height: sliderTravel, position: 'absolute', left: 33, top: 0 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
     </View>
     <Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} tone="red" onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} />
     <Pressable accessibilityRole="button" onPress={() => value !== undefined && mixer.write(levelPath, .75)} disabled={value === undefined}><Text style={s.reset}>SET 0 dB</Text></Pressable>
@@ -234,7 +234,7 @@ const s = StyleSheet.create({
   eqLine: { height: 12, flex: 1, justifyContent: 'center', marginHorizontal: 4 },
   eqStroke: { height: 1, backgroundColor: '#46525d' },
   strip: { width: 132, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: C.panel, padding: 10 }, scribble: { borderTopWidth: 3, paddingTop: 12, paddingBottom: 14 }, channelName: { color: C.text, fontSize: 14, fontWeight: '600', marginTop: 7 }, db: { color: C.text, textAlign: 'center', fontSize: 22, fontVariant: ['tabular-nums'], marginTop: 4 }, unit: { color: C.muted, fontSize: 10 },
-  faderWell: { height: 260, width: 110, position: 'relative', marginVertical: 12 }, faderWellFill: { flex: 1, minHeight: 60 }, scale: { position: 'absolute', left: 2, top: 9, bottom: 9, justifyContent: 'space-between' }, scaleText: { color: '#7d8d9a', fontSize: 9 }, verticalSlider: { width: 248, height: 40, position: 'absolute', left: -60, top: 110, transform: [{ rotate: '-90deg' }] }, panLabel: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18 }, reset: { color: C.muted, fontSize: 9, textAlign: 'center', paddingTop: 14, paddingBottom: 4, letterSpacing: 1 },
+  faderWell: { height: 260, width: 110, position: 'relative', marginVertical: 12 }, faderWellFill: { flex: 1, minHeight: 60 }, scale: { position: 'absolute', left: 2, top: 9, bottom: 9, justifyContent: 'space-between' }, scaleText: { color: '#7d8d9a', fontSize: 9 }, panLabel: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18 }, reset: { color: C.muted, fontSize: 9, textAlign: 'center', paddingTop: 14, paddingBottom: 4, letterSpacing: 1 },
   detailTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, borderBottomWidth: 1, borderBottomColor: C.border, paddingBottom: 12, marginBottom: 18 },
   controlCard: { padding: 16, width: 260, maxWidth: '100%', borderRadius: 8, borderWidth: 1, borderColor: C.border, backgroundColor: C.bg },
   controlTitle: { color: C.text, fontSize: 14, fontWeight: '600', marginBottom: 14 },

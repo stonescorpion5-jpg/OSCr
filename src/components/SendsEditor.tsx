@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Slider from './Slider';
+import FaderSlider from './FaderSlider';
 import type { useMixer } from '../mixer/useMixer';
 import { levelLabel } from '../mixer/osc';
 const taps = ['IN', 'PreEQ', 'PostEQ', 'Pre', 'Post', 'SubGroup'];
@@ -25,7 +25,7 @@ export default function SendsEditor({ id, label, mixer }: Props) {
         <Pressable accessibilityRole="button" accessibilityLabel={`Select ${destination(n)} tap point`} accessibilityState={{ selected: selected === n }} onPress={() => setSelected(n)} style={s.select}>
           <Text style={[s.destination, { color }]}>{destination(n)}</Text><Text style={s.value}>{known ? `${levelLabel(level)} dB` : '—'}</Text>
         </Pressable>
-        <View style={[s.well, { height: travel }]}><View style={s.scale}>{['+10', '0', '−10', '−30', '−∞'].map(mark => <Text key={mark} style={s.small}>{mark}</Text>)}</View><Slider accessibilityLabel={`${label} ${destination(n)} send`} style={[s.slider, { width: travel - 10, left: (100 - (travel - 10)) / 2, top: (travel - 40) / 2 }]} value={known ? level : 0} disabled={!known} minimumValue={0} maximumValue={1} minimumTrackTintColor={color} maximumTrackTintColor="#26323d" thumbTintColor={color} onValueChange={v => mixer.write(`${path}/level`, v)} /></View>
+        <View style={[s.well, { height: travel }]}><View style={s.scale}>{['+10', '0', '−10', '−30', '−∞'].map(mark => <Text key={mark} style={s.small}>{mark}</Text>)}</View><FaderSlider accessibilityLabel={`${label} ${destination(n)} send`} color={color} style={{ width: 44, height: travel, position: 'absolute', left: 28, top: 0 }} value={known ? level : 0} disabled={!known} onValueChange={v => mixer.write(`${path}/level`, v)} /></View>
         <Pressable accessibilityRole="button" accessibilityLabel={`${destination(n)} tap point: ${typeof sendTap === 'number' ? taps[sendTap] ?? 'unknown' : 'unavailable'}`} onPress={() => { setSelected(n); setTapModal(true); }} style={s.tap}><Text style={[s.tapText, { color }]}>{typeof sendTap === 'number' ? taps[sendTap] ?? '—' : '—'}</Text></Pressable>
       </View>;
     })}</View></View>;
@@ -46,7 +46,7 @@ const s = StyleSheet.create({
   sections: { gap: 18, paddingBottom: 10 }, section: { gap: 12 }, heading: { color: '#a9bac8', fontSize: 11, fontWeight: '700', letterSpacing: 1, textAlign: 'center' },
   faders: { flexDirection: 'row', gap: 6 }, strip: { width: 84, borderWidth: 1, borderColor: '#26323d', borderRadius: 7, backgroundColor: '#0c141c', overflow: 'hidden' },
   select: { paddingVertical: 12, alignItems: 'center', gap: 8 }, destination: { fontSize: 11, fontWeight: '700' }, value: { color: '#a9c8e8', fontSize: 12, fontVariant: ['tabular-nums'] },
-  well: { height: 270, position: 'relative' }, slider: { width: 260, height: 40, position: 'absolute', left: -80, top: 115, transform: [{ rotate: '-90deg' }] },
+  well: { height: 270, position: 'relative' },
   scale: { position: 'absolute', left: 5, top: 8, bottom: 8, justifyContent: 'space-between' }, small: { color: '#718592', fontSize: 9 },
   tap: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderTopWidth: 1, borderColor: '#26323d' }, tapText: { fontSize: 11, fontWeight: '600' },
   options: { gap: 8 }, option: { width: '100%', minHeight: 44, padding: 12, borderWidth: 1, borderColor: '#405363', borderRadius: 5, backgroundColor: '#1d2b36', alignItems: 'center', justifyContent: 'center' },

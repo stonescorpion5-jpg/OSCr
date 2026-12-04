@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Polygon } from 'react-native-svg';
-import Slider from './Slider';
+import FaderSlider from './FaderSlider';
 import type { useMixer } from '../mixer/useMixer';
 import { toggleGroup, weightFromWire } from '../mixer/output';
 type Props = { id: string; mixer: ReturnType<typeof useMixer>; onDragStateChange: (dragging: boolean) => void };
@@ -68,7 +68,7 @@ export default function OutputEditor({ id, mixer, onDragStateChange }: Props) {
     })}</View>}
     {input && <View style={[s.panel, s.automix]}>
       <View style={s.column}><Text style={s.title}>AUTO MIX</Text><View style={s.labels}>{['X', 'Y'].map((label, i) => button(label, group === i + 1, group === undefined, () => mixer.write(`${id}/automix/group`, group === i + 1 ? 0 : i + 1, 'i')))}</View><Text style={s.small}>Channel assignment</Text></View>
-      <View style={s.column}><Text style={s.title}>WEIGHT</Text><View style={s.well}><Slider accessibilityLabel="Automix weight" style={s.vertical} value={weight ?? .5} disabled={weight === undefined} minimumValue={0} maximumValue={1} step={1 / 48} minimumTrackTintColor={blue} maximumTrackTintColor="#26323d" thumbTintColor={blue} onValueChange={v => mixer.write(`${id}/automix/weight`, v)} /></View><Text style={s.value}>{weight === undefined ? '—' : `${weightFromWire(weight).toFixed(1)} dB`}</Text></View>
+      <View style={s.column}><Text style={s.title}>WEIGHT</Text><View style={s.well}><FaderSlider accessibilityLabel="Automix weight" color={blue} style={{ width: 44, height: 180 }} value={weight ?? .5} disabled={weight === undefined} onValueChange={v => mixer.write(`${id}/automix/weight`, Math.round(v * 48) / 48)} /></View><Text style={s.value}>{weight === undefined ? '—' : `${weightFromWire(weight).toFixed(1)} dB`}</Text></View>
       <View style={s.column}><Text style={s.title}>GR</Text><View style={s.meter}>{Array.from({ length: 20 }, (_, i) => <View key={i} style={s.segment} />)}</View><Text style={s.small}>Unavailable</Text></View>
     </View>}
   </View>;
@@ -91,7 +91,6 @@ const s = StyleSheet.create({
   buttonText: { color: '#b1bfca', fontSize: 18, fontWeight: '600' },
   automix: { flexGrow: 1, flexDirection: 'row', justifyContent: 'space-around', gap: 20 },
   well: { width: 50, height: 180, alignItems: 'center', justifyContent: 'center' },
-  vertical: { width: 180, height: 40, transform: [{ rotate: '-90deg' }] },
   meter: { height: 180, gap: 4, justifyContent: 'space-between' },
   segment: { width: 20, height: 5, backgroundColor: '#263746', borderRadius: 3 },
 });
