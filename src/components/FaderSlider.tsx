@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PanResponder, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
 type Props = {
@@ -12,12 +12,36 @@ type Props = {
 };
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
+const UPDATE_INTERVAL_MS = 33;
 
 export default function FaderSlider({ accessibilityLabel, color, disabled = false, onValueChange, orientation = 'vertical', style, value }: Props) {
   const [size, setSize] = useState({ width: 1, height: 1 });
+  const [displayValue, setDisplayValue] = useState(value);
   const origin = useRef(value);
+  const dragging = useRef(false);
+  const pendingValue = useRef<number | null>(null);
+  const updateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastUpdate = useRef(0);
   const latest = useRef({ disabled, onValueChange, orientation, size, value });
   useLayoutEffect(() => { latest.current = { disabled, onValueChange, orientation, size, value }; }, [disabled, onValueChange, orientation, size, value]);
+  useEffect(() => {
+    if (!dragging.current) setDisplayValue(value);
+  }, [value]);
+  useEffect(() => () => { if (updateTimer.current) clearTimeout(updateTimer.current); }, []);
+  const flushPendingValue = () => {
+    if (updateTimer.current) { clearTimeout(updateTimer.current); updateTimer.current = null; }
+    const next = pendingValue.current;
+    pendingValue.current = null;
+    if (next === null) return;
+    lastUpdate.current = Date.now();
+    latest.current.onValueChange(next);
+  };
+  const queueValueChange = (next: number) => {
+    pendingValue.current = next;
+    const delay = Math.max(0, UPDATE_INTERVAL_MS - (Date.now() - lastUpdate.current));
+    if (delay === 0) flushPendingValue();
+    else if (!updateTimer.current) updateTimer.current = setTimeout(flushPendingValue, delay);
+  };
   // The stable responder reads current props from a ref for the duration of a drag.
   // eslint-disable-next-line react-hooks/refs
   const [drag] = useState(() => PanResponder.create({
@@ -25,19 +49,23 @@ export default function FaderSlider({ accessibilityLabel, color, disabled = fals
     onStartShouldSetPanResponderCapture: () => !latest.current.disabled,
     onMoveShouldSetPanResponder: () => !latest.current.disabled,
     onMoveShouldSetPanResponderCapture: () => !latest.current.disabled,
-    onPanResponderGrant: () => { origin.current = latest.current.value; },
+    onPanResponderGrant: () => { dragging.current = true; origin.current = latest.current.value; },
     onPanResponderMove: (_, gesture) => {
       const current = latest.current;
       const travel = Math.max(1, current.orientation === 'vertical' ? current.size.height - 68 : current.size.width - 24);
       const delta = current.orientation === 'vertical' ? -gesture.dy / travel : gesture.dx / travel;
-      current.onValueChange(clamp(origin.current + delta));
+      const next = clamp(origin.current + delta);
+      setDisplayValue(next);
+      queueValueChange(next);
     },
+    onPanResponderRelease: () => { flushPendingValue(); dragging.current = false; },
+    onPanResponderTerminate: () => { flushPendingValue(); dragging.current = false; },
     onPanResponderTerminationRequest: () => false,
   }));
   const vertical = orientation === 'vertical';
   const inset = vertical ? 34 : 12;
   const travel = Math.max(1, (vertical ? size.height - 68 : size.width - 24));
-  const position = inset + clamp(value) * travel;
+  const position = inset + clamp(displayValue) * travel;
   return <View
     {...drag.panHandlers}
     accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -45,7 +73,12 @@ export default function FaderSlider({ accessibilityLabel, color, disabled = fals
     accessibilityRole="adjustable"
     accessibilityState={{ disabled }}
     accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
-    onAccessibilityAction={event => !disabled && onValueChange(clamp(value + (event.nativeEvent.actionName === 'increment' ? .01 : -.01)))}
+    onAccessibilityAction={event => {
+      if (disabled) return;
+      const next = clamp(value + (event.nativeEvent.actionName === 'increment' ? .01 : -.01));
+      setDisplayValue(next);
+      onValueChange(next);
+    }}
     onLayout={event => setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}
     style={[s.root, style, disabled && s.disabled]}
   >
