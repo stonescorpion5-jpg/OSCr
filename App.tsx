@@ -1,5 +1,5 @@
 import { channelColor } from './src/mixer/colors';
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, TextInput, Modal, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -55,7 +55,30 @@ function SignalOverview({ strip: sourceStrip, mixer, onSelect }: { strip: Strip;
     <View style={[s.signalRow, s.signalLastRow]}><Text style={s.signalLabel}>PAN</Text><MiniPan value={pan} color={strip.color} supported={!strip.id.startsWith('/fxsend/')} /></View>
   </Pressable>;
 }
-function Fader({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, compactMode = false, fillHeight }: { compactMode?: boolean; fillHeight?: number; strip: Strip; mixer: Mixer; selected: boolean; onSelect: () => void; onInspect?: () => void; mix?: MixTab }) {
+type FaderProps = { compactMode?: boolean; fillHeight?: number; onDragStateChange?: (dragging: boolean) => void; strip: Strip; mixer: Mixer; selected: boolean; onSelect: () => void; onInspect?: () => void; mix?: MixTab };
+
+function faderValuePaths(strip: Strip, mix?: MixTab) {
+  const root = strip.id;
+  const level = mix?.send ? `${root}/mix/${String(mix.send).padStart(2, '0')}/level` : `${root}/mix/fader`;
+  const paths = [`${root}/config/color`, `${root}/config/name`, `${root}/mix/on`, `${root}/mix/pan`, level];
+  const solo = soloPath(root); if (solo) paths.push(solo);
+  const sendCount = strip.group === 'Inputs' ? 10 : strip.group === 'Returns' ? 6 : 0;
+  for (let send = 1; send <= sendCount; send++) paths.push(`${root}/mix/${String(send).padStart(2, '0')}/level`);
+  if (strip.group !== 'Returns') paths.push(`${root}/gate/on`, `${root}/dyn/on`);
+  if (strip.group === 'Inputs') paths.push(`${root}/config/insrc`);
+  return paths;
+}
+
+function equalFaderProps(previous: FaderProps, next: FaderProps) {
+  if (previous.strip.id !== next.strip.id || previous.strip.label !== next.strip.label || previous.strip.color !== next.strip.color || previous.strip.group !== next.strip.group || previous.selected !== next.selected || previous.compactMode !== next.compactMode || previous.fillHeight !== next.fillHeight || previous.mix?.send !== next.mix?.send) return false;
+  const previousValues = previous.mixer.values, nextValues = next.mixer.values;
+  if (faderValuePaths(next.strip, next.mix).some(path => previousValues[path] !== nextValues[path])) return false;
+  const previousHeadamp = headampRoot(previousValues[`${previous.strip.id}/config/insrc`]);
+  const nextHeadamp = headampRoot(nextValues[`${next.strip.id}/config/insrc`]);
+  return previousHeadamp === nextHeadamp && (!nextHeadamp || (previousValues[`${previousHeadamp}/gain`] === nextValues[`${nextHeadamp}/gain`] && previousValues[`${previousHeadamp}/phantom`] === nextValues[`${nextHeadamp}/phantom`]));
+}
+
+function FaderComponent({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, compactMode = false, fillHeight, onDragStateChange }: FaderProps) {
   const strip = { ...sourceStrip, color: channelColor(mixer.values[`${sourceStrip.id}/config/color`], sourceStrip.color) };
   const { height, width } = useWindowDimensions();
   const compact = width < 600 && compactMode;
@@ -75,7 +98,7 @@ function Fader({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, 
   const name = mixer.values[`${base}/config/name`];
   if (compact) return <View style={[s.strip, { width: '100%', borderColor: strip.color, gap: 6 }]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.body}>{name || 'Untitled'}</Text></View><Text style={s.body}>{value === undefined ? '—' : levelLabel(value)} dB</Text><Button text="SOLO" active={solo === 1} disabled={solo === undefined} onPress={() => { if (soloAddress) mixer.write(soloAddress, solo === 1 ? 0 : 1, 'i'); }} /><Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} tone="red" onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} /></View>
-    <FaderSlider accessibilityLabel={levelName} color={strip.color} orientation="horizontal" style={{ width: '100%', height: 44 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
+    <FaderSlider accessibilityLabel={levelName} color={strip.color} onDragStateChange={onDragStateChange} orientation="horizontal" style={{ width: '100%', height: 44 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
   </View>;
   return <View style={[s.strip, fillHeight !== undefined && { height: fillHeight }, compact && { width: '100%' }, selected && { borderColor: strip.color }]}>
     <Pressable accessibilityRole="button" onPress={onSelect} style={[s.scribble, { borderTopColor: strip.color }]}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.channelName}>{name || 'Untitled'}</Text></Pressable>
@@ -84,12 +107,13 @@ function Fader({ strip: sourceStrip, mixer, selected, onSelect, onInspect, mix, 
     <Text style={s.db}>{value === undefined ? '—' : levelLabel(value)} <Text style={s.unit}>dB</Text></Text>
     <View onLayout={fillHeight === undefined ? undefined : event => setWellHeight(event.nativeEvent.layout.height)} style={compact ? { height: 44, width: '100%' } : [s.faderWell, fillHeight === undefined ? { height: travel } : s.faderWellFill]}>
       {!compact && <View style={s.scale}>{['+10', '0', '−10', '−30', '−∞'].map(t => <Text key={t} style={s.scaleText}>{t} ─</Text>)}</View>}
-      <FaderSlider accessibilityLabel={levelName} color={strip.color} orientation={compact ? 'horizontal' : 'vertical'} style={compact ? { width: '100%', height: 44 } : { width: 44, height: sliderTravel, position: 'absolute', left: 33, top: 0 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
+      <FaderSlider accessibilityLabel={levelName} color={strip.color} onDragStateChange={onDragStateChange} orientation={compact ? 'horizontal' : 'vertical'} style={compact ? { width: '100%', height: 44 } : { width: 44, height: sliderTravel, position: 'absolute', left: 33, top: 0 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
     </View>
     <Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} tone="red" onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} />
     <Pressable accessibilityRole="button" onPress={() => value !== undefined && mixer.write(levelPath, .75)} disabled={value === undefined}><Text style={s.reset}>SET 0 dB</Text></Pressable>
   </View>;
 }
+const Fader = memo(FaderComponent, equalFaderProps);
 function ChannelDetails({ strip, mixer, onBack, onControlDragStateChange }: { strip: Strip; mixer: Mixer; onBack: () => void; onControlDragStateChange: (dragging: boolean) => void }) {
   const input = strip.group === 'Inputs';
   const isReturn = strip.group === 'Returns';
@@ -115,6 +139,7 @@ function MixerApp() {
   const [selected, setSelected] = useState(strips[0]);
   const [focused, setFocused] = useState(false);
   const [controlDragActive, setControlDragActive] = useState(false);
+  const [faderDragActive, setFaderDragActive] = useState(false);
   const [mixerViewportHeight, setMixerViewportHeight] = useState(0);
   useEffect(() => {
     if (Platform.OS === 'ios' && !Platform.isPad) {
@@ -174,7 +199,7 @@ function MixerApp() {
             : <View style={[s.focusControls, { width: '100%' }]}>{channelDetails}</View>}
         </View>
     </> : <>
-    <View style={{ flexDirection: 'row', gap: 16, height: mixerHeight }}><ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 12 }} showsHorizontalScrollIndicator={false}><>{visibleStrips.map(strip => <Fader key={strip.id} fillHeight={mixerHeight} strip={strip} mix={strip.group === 'Returns' && (mix.send ?? 0) > 6 ? undefined : mix} mixer={mixer} selected={selected.id === strip.id} onSelect={() => setSelected(strip)} onInspect={() => inspect(strip)} />)}</></ScrollView><View style={width <= 600 ? s.mobileMaster : undefined}><Fader key={output.id} fillHeight={mixerHeight} strip={output} mixer={mixer} selected={selected.id === output.id} onSelect={() => setSelected(output)} onInspect={() => inspect(output)} /></View></View>
+    <View style={{ flexDirection: 'row', gap: 16, height: mixerHeight }}><ScrollView bounces={!faderDragActive} horizontal scrollEnabled={!faderDragActive} style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 12 }} showsHorizontalScrollIndicator={false}><>{visibleStrips.map(strip => <Fader key={strip.id} fillHeight={mixerHeight} strip={strip} mix={strip.group === 'Returns' && (mix.send ?? 0) > 6 ? undefined : mix} mixer={mixer} onDragStateChange={setFaderDragActive} selected={selected.id === strip.id} onSelect={() => setSelected(strip)} onInspect={() => inspect(strip)} />)}</></ScrollView><View style={width <= 600 ? s.mobileMaster : undefined}><Fader key={output.id} fillHeight={mixerHeight} strip={output} mixer={mixer} onDragStateChange={setFaderDragActive} selected={selected.id === output.id} onSelect={() => setSelected(output)} onInspect={() => inspect(output)} /></View></View>
     </>}
   </ScrollView>
   <Modal visible={settings} animationType="slide" onRequestClose={() => setSettings(false)}>

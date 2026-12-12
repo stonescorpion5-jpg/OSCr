@@ -5,6 +5,7 @@ type Props = {
   accessibilityLabel: string;
   color: string;
   disabled?: boolean;
+  onDragStateChange?: (dragging: boolean) => void;
   onValueChange: (value: number) => void;
   orientation?: 'horizontal' | 'vertical';
   style?: StyleProp<ViewStyle>;
@@ -14,7 +15,7 @@ type Props = {
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const UPDATE_INTERVAL_MS = 33;
 
-export default function FaderSlider({ accessibilityLabel, color, disabled = false, onValueChange, orientation = 'vertical', style, value }: Props) {
+export default function FaderSlider({ accessibilityLabel, color, disabled = false, onDragStateChange, onValueChange, orientation = 'vertical', style, value }: Props) {
   const [size, setSize] = useState({ width: 1, height: 1 });
   const [displayValue, setDisplayValue] = useState(value);
   const origin = useRef(value);
@@ -22,8 +23,8 @@ export default function FaderSlider({ accessibilityLabel, color, disabled = fals
   const pendingValue = useRef<number | null>(null);
   const updateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastUpdate = useRef(0);
-  const latest = useRef({ disabled, onValueChange, orientation, size, value });
-  useLayoutEffect(() => { latest.current = { disabled, onValueChange, orientation, size, value }; }, [disabled, onValueChange, orientation, size, value]);
+  const latest = useRef({ disabled, onDragStateChange, onValueChange, orientation, size, value });
+  useLayoutEffect(() => { latest.current = { disabled, onDragStateChange, onValueChange, orientation, size, value }; }, [disabled, onDragStateChange, onValueChange, orientation, size, value]);
   useEffect(() => {
     if (!dragging.current) setDisplayValue(value);
   }, [value]);
@@ -49,7 +50,7 @@ export default function FaderSlider({ accessibilityLabel, color, disabled = fals
     onStartShouldSetPanResponderCapture: () => !latest.current.disabled,
     onMoveShouldSetPanResponder: () => !latest.current.disabled,
     onMoveShouldSetPanResponderCapture: () => !latest.current.disabled,
-    onPanResponderGrant: () => { dragging.current = true; origin.current = latest.current.value; },
+    onPanResponderGrant: () => { dragging.current = true; latest.current.onDragStateChange?.(true); origin.current = latest.current.value; },
     onPanResponderMove: (_, gesture) => {
       const current = latest.current;
       const travel = Math.max(1, current.orientation === 'vertical' ? current.size.height - 68 : current.size.width - 24);
@@ -58,8 +59,8 @@ export default function FaderSlider({ accessibilityLabel, color, disabled = fals
       setDisplayValue(next);
       queueValueChange(next);
     },
-    onPanResponderRelease: () => { flushPendingValue(); dragging.current = false; },
-    onPanResponderTerminate: () => { flushPendingValue(); dragging.current = false; },
+    onPanResponderRelease: () => { flushPendingValue(); dragging.current = false; latest.current.onDragStateChange?.(false); },
+    onPanResponderTerminate: () => { flushPendingValue(); dragging.current = false; latest.current.onDragStateChange?.(false); },
     onPanResponderTerminationRequest: () => false,
   }));
   const vertical = orientation === 'vertical';
