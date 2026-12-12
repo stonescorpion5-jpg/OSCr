@@ -2,6 +2,7 @@ import { channelColor } from './src/mixer/colors';
 import React, { memo, useEffect, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, TextInput, Modal, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import FaderSlider from './src/components/FaderSlider';
 import InputEditor from './src/components/InputEditor';
@@ -25,6 +26,7 @@ const mixTabs = [
 ];
 type MixTab = (typeof mixTabs)[number];
 const C = { bg: '#0b1015', panel: '#141c24', border: '#26323d', text: '#edf4f6', muted: '#8b9ba9', green: '#6de0bc', red: '#fa7878' };
+const UNITY_FADER_VALUE = .75;
 type Mixer = ReturnType<typeof useMixer>;
 function Button({ text, onPress, active = false, disabled = false, tone }: { text: string; onPress: () => void; active?: boolean; disabled?: boolean; tone?: 'red' }) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button, active && s.active, active && tone === 'red' && { backgroundColor: '#482427', borderColor: C.red }, disabled && { opacity: .35 }]}><Text style={[s.buttonText, active && { color: tone === 'red' ? C.red : C.green }]}>{text}</Text></Pressable>;
@@ -98,7 +100,7 @@ function FaderComponent({ strip: sourceStrip, mixer, selected, onSelect, onInspe
   const name = mixer.values[`${base}/config/name`];
   if (compact) return <View style={[s.strip, { width: '100%', borderColor: strip.color, gap: 6 }]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.body}>{name || 'Untitled'}</Text></View><Text style={s.body}>{value === undefined ? '—' : levelLabel(value)} dB</Text><Button text="SOLO" active={solo === 1} disabled={solo === undefined} onPress={() => { if (soloAddress) mixer.write(soloAddress, solo === 1 ? 0 : 1, 'i'); }} /><Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} tone="red" onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} /></View>
-    <FaderSlider accessibilityLabel={levelName} color={strip.color} onDragStateChange={onDragStateChange} orientation="horizontal" style={{ width: '100%', height: 44 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
+    <FaderSlider accessibilityLabel={levelName} color={strip.color} doubleTapValue={UNITY_FADER_VALUE} onDragStateChange={onDragStateChange} orientation="horizontal" style={{ width: '100%', height: 44 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
   </View>;
   return <View style={[s.strip, fillHeight !== undefined && { height: fillHeight }, compact && { width: '100%' }, selected && { borderColor: strip.color }]}>
     <Pressable accessibilityRole="button" onPress={onSelect} style={[s.scribble, { borderTopColor: strip.color }]}><Text style={[s.eyebrow, { color: strip.color }]}>{strip.label}</Text><Text numberOfLines={1} style={s.channelName}>{name || 'Untitled'}</Text></Pressable>
@@ -107,10 +109,10 @@ function FaderComponent({ strip: sourceStrip, mixer, selected, onSelect, onInspe
     <Text style={s.db}>{value === undefined ? '—' : levelLabel(value)} <Text style={s.unit}>dB</Text></Text>
     <View onLayout={fillHeight === undefined ? undefined : event => setWellHeight(event.nativeEvent.layout.height)} style={compact ? { height: 44, width: '100%' } : [s.faderWell, fillHeight === undefined ? { height: travel } : s.faderWellFill]}>
       {!compact && <View style={s.scale}>{['+10', '0', '−10', '−30', '−∞'].map(t => <Text key={t} style={s.scaleText}>{t} ─</Text>)}</View>}
-      <FaderSlider accessibilityLabel={levelName} color={strip.color} onDragStateChange={onDragStateChange} orientation={compact ? 'horizontal' : 'vertical'} style={compact ? { width: '100%', height: 44 } : { width: 44, height: sliderTravel, position: 'absolute', left: 33, top: 0 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
+      <FaderSlider accessibilityLabel={levelName} color={strip.color} doubleTapValue={UNITY_FADER_VALUE} onDragStateChange={onDragStateChange} orientation={compact ? 'horizontal' : 'vertical'} style={compact ? { width: '100%', height: 44 } : { width: 44, height: sliderTravel, position: 'absolute', left: 33, top: 0 }} value={value ?? 0} disabled={value === undefined} onValueChange={v => mixer.write(levelPath, v)} />
     </View>
     <Button text={on === 0 ? 'MUTED' : 'MUTE'} active={on === 0} disabled={on === undefined} tone="red" onPress={() => mixer.write(`${base}/mix/on`, on === 0 ? 1 : 0, 'i')} />
-    <Pressable accessibilityRole="button" onPress={() => value !== undefined && mixer.write(levelPath, .75)} disabled={value === undefined}><Text style={s.reset}>SET 0 dB</Text></Pressable>
+    <Pressable accessibilityRole="button" onPress={() => value !== undefined && mixer.write(levelPath, UNITY_FADER_VALUE)} disabled={value === undefined}><Text style={s.reset}>SET 0 dB</Text></Pressable>
   </View>;
 }
 const Fader = memo(FaderComponent, equalFaderProps);
@@ -211,7 +213,7 @@ function MixerApp() {
   </Modal>
   </SafeAreaView>;
 }
-export default function App() { return <SafeAreaProvider><MixerApp /></SafeAreaProvider>; }
+export default function App() { return <GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider><MixerApp /></SafeAreaProvider></GestureHandlerRootView>; }
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg }, page: { padding: 22, paddingBottom: 40, width: '100%', alignSelf: 'center' }, mixerPage: { flexGrow: 1 }, focusPage: { flexGrow: 1 },
   topBar: { backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.border },
