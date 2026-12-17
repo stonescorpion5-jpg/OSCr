@@ -1,5 +1,5 @@
 import { channelColor } from './src/mixer/colors';
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, TextInput, Modal, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -7,6 +7,8 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import FaderSlider from './src/components/FaderSlider';
 import InputEditor from './src/components/InputEditor';
 import { gainFromWire, headampRoot } from './src/mixer/input';
+import { DEFAULT_XR18_LAN_PREFIX, getLocalWifiIpAddress } from './src/mixer/network';
+import { ipv4SubnetPrefix } from './src/mixer/discovery';
 import SendsEditor from './src/components/SendsEditor';
 import OutputEditor from './src/components/OutputEditor';
 import EqEditor from './src/components/EqEditor';
@@ -136,17 +138,35 @@ function ChannelDetails({ strip, mixer, onBack, onControlDragStateChange }: { st
   </View>;
 }
 function MixerApp() {
-  const mixer = useMixer(); const [host, setHost] = useState('192.168.1.1'); const [settings, setSettings] = useState(false); const [settingsTab, setSettingsTab] = useState<'Connect' | 'Effects'>('Connect');
+  const mixer = useMixer(); const [host, setHost] = useState(DEFAULT_XR18_LAN_PREFIX); const [settings, setSettings] = useState(true); const [settingsTab, setSettingsTab] = useState<'Connect' | 'Effects'>('Connect'); const [connectionTab, setConnectionTab] = useState<'Automatic' | 'Manual'>('Automatic');
   const [mix, setMix] = useState(mixTabs[0]);
   const [selected, setSelected] = useState(strips[0]);
   const [focused, setFocused] = useState(false);
   const [controlDragActive, setControlDragActive] = useState(false);
   const [faderDragActive, setFaderDragActive] = useState(false);
   const [mixerViewportHeight, setMixerViewportHeight] = useState(0);
+  const startedDiscovery = useRef(false);
   useEffect(() => {
     if (Platform.OS === 'ios' && !Platform.isPad) {
       void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
     }
+  }, []);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    void getLocalWifiIpAddress().then(ipAddress => {
+      const prefix = ipv4SubnetPrefix(ipAddress);
+      if (prefix) setHost(prefix);
+    }).catch(() => { /* Keep the common XR18 network prefix as a fallback. */ });
+  }, []);
+  useEffect(() => {
+    if (settings && connectionTab === 'Automatic' && mixer.status === 'connected' && mixer.discoveryMessage.startsWith('Found ')) setSettings(false);
+  }, [connectionTab, mixer.discoveryMessage, mixer.status, settings]);
+  useEffect(() => {
+    if (Platform.OS === 'web' || startedDiscovery.current) return;
+    startedDiscovery.current = true;
+    void mixer.discover();
+    // Discovery is deliberately launched exactly once per app start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const inspect = (strip: Strip) => { setSelected(strip); setFocused(true); };
   const { width, height } = useWindowDimensions(); const ready = mixer.status === 'connected' || mixer.status === 'demo';
@@ -157,12 +177,12 @@ function MixerApp() {
   const phoneHeader = Platform.OS === 'ios' && !Platform.isPad;
   const compactBar = width < 1100;
   const logo = <View style={s.barLogo}><Text style={s.brand}>OSC<Text style={{ color: C.green }}>r</Text></Text><Text style={s.brandSub}>/ X AIR CONTROL</Text></View>;
-  const connection = <Pressable accessibilityRole="button" accessibilityLabel="Connection status" accessibilityHint="Open connection and demo options" onPress={() => setSettings(true)} style={({ pressed }) => [s.connectionBadge, pressed && s.active]}>
+  const connection = <Pressable accessibilityRole="button" accessibilityLabel="Connection status" accessibilityHint="Open connection and demo options" onPress={() => { setConnectionTab('Automatic'); setSettings(true); }} style={({ pressed }) => [s.connectionBadge, pressed && s.active]}>
     <View style={[s.dot, { backgroundColor: ready ? C.green : '#f0bc73' }]} />
     <View style={{ flexShrink: 1 }}><Text numberOfLines={1} style={s.connectionTitle}>{mixer.status === 'demo' ? 'DEMO SESSION' : mixer.status === 'connected' ? mixer.device : mixer.status === 'connecting' ? 'CONNECTING…' : mixer.discovering ? 'SEARCHING…' : 'CONNECT MIXER'}</Text>{!compactBar && <Text style={s.connectionSubtitle}>{mixer.status === 'demo' ? 'Local demo · connection options' : mixer.status === 'connected' ? `${mixer.connectedHost ?? host} : 10024` : 'Demo / local network'}</Text>}</View>
     <Text style={s.small}>⌄</Text>
   </Pressable>;
-  const settingsControl = <Pressable accessibilityRole="button" accessibilityLabel="Settings" accessibilityHint="Open connection and effects settings" onPress={() => { setSettingsTab('Connect'); setSettings(true); }} style={({ pressed }) => [s.settingsButton, pressed && s.active]}><Text style={s.gearIcon}>⚙</Text></Pressable>;
+  const settingsControl = <Pressable accessibilityRole="button" accessibilityLabel="Settings" accessibilityHint="Open connection and effects settings" onPress={() => { setSettingsTab('Connect'); setConnectionTab('Automatic'); setSettings(true); }} style={({ pressed }) => [s.settingsButton, pressed && s.active]}><Text style={s.gearIcon}>⚙</Text></Pressable>;
   const tabs = <ScrollView horizontal style={s.topTabs} contentContainerStyle={s.topTabsContent} showsHorizontalScrollIndicator={false}>
     {mixTabs.map(tab => <Pressable key={tab.label} accessibilityRole="tab" accessibilityState={{ selected: mix.label === tab.label }} onPress={() => { setMix(tab); setSelected(strips[0]); setFocused(false); }} style={[s.topTab, mix.label === tab.label && s.topTabSelected]}><Text style={[s.topTabText, mix.label === tab.label && s.topTabTextSelected]}>{tab.label}</Text></Pressable>)}
   </ScrollView>;
@@ -208,7 +228,19 @@ function MixerApp() {
     <SafeAreaView style={s.settingsWindow} edges={['top', 'bottom']}>
       <View style={s.settingsHeader}><View><Text style={s.eyebrow}>XR18 / SETTINGS</Text><Text style={s.title}>Mixer settings</Text></View><Button text="Done" onPress={() => setSettings(false)} /></View>
       <View style={s.settingsTabs}>{(['Connect', 'Effects'] as const).map(tab => <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: settingsTab === tab }} onPress={() => setSettingsTab(tab)} style={[s.settingsTab, settingsTab === tab && s.settingsTabSelected]}><Text style={[s.topTabText, settingsTab === tab && s.topTabTextSelected]}>{tab}</Text></Pressable>)}</View>
-      {settingsTab === 'Effects' ? <FxRack mixer={mixer} /> : <ScrollView contentContainerStyle={s.settingsContent}><Text style={s.eyebrow}>LOCAL NETWORK</Text><Text style={s.title}>Connect your XR18</Text><Text style={s.description}>Join the mixer’s Wi-Fi or the router it’s connected to. Enter the mixer’s IP address below.</Text><View style={s.discoveryBox}><View style={s.row}><Text style={s.body}>Automatic discovery</Text><Button text={mixer.discovering ? 'Searching…' : 'Find mixer'} disabled={Platform.OS === 'web' || mixer.discovering || mixer.status === 'connected' || mixer.status === 'connecting'} onPress={() => { void mixer.discover(); }} /></View><Text style={s.description}>{Platform.OS === 'web' ? 'Available in iOS/Android development builds. One XR18 found connects automatically; multiple results let you choose.' : mixer.discoveryMessage || 'The app searches on launch and auto-connects when one XR18 responds.'}</Text>{mixer.discovered.length > 1 && mixer.discovered.map(found => <Button key={found.host} text={`${found.name} · ${found.host}`} disabled={mixer.status === 'connecting' || mixer.status === 'connected'} onPress={() => { setHost(found.host); void mixer.connect(found.host); }} />)}</View><Text style={s.body}>Mixer IP address</Text><TextInput accessibilityLabel="Mixer IP address" value={mixer.connectedHost ?? host} onChangeText={setHost} editable={mixer.status === 'offline' || mixer.status === 'demo'} keyboardType="decimal-pad" autoCapitalize="none" autoCorrect={false} style={s.input} /><Text style={s.small}>OSC port 10024 · iOS / Android development build required</Text>{!!mixer.error && <Text style={s.error}>{mixer.error}</Text>}<View style={s.wrap}><Button text={mixer.status === 'connected' || mixer.status === 'connecting' ? 'Disconnect' : 'Connect'} active onPress={() => { if (mixer.status === 'connected' || mixer.status === 'connecting') mixer.disconnect(); else void mixer.connect(host.trim()); }} /><Button text="Demo mode" onPress={() => { mixer.demo(); setSettings(false); }} /></View><Text style={s.description}>Connecting reads the current mix. Controls send changes only when you adjust them. The app disconnects when sent to the background.</Text></ScrollView>}
+      {settingsTab === 'Effects' ? <FxRack mixer={mixer} /> : <ScrollView contentContainerStyle={s.settingsContent}>
+        <Text style={s.eyebrow}>LOCAL NETWORK</Text><Text style={s.title}>Connect your XR18</Text>
+        <View style={s.connectionTabs}>{(['Automatic', 'Manual'] as const).map(tab => <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: connectionTab === tab }} onPress={() => setConnectionTab(tab)} style={[s.connectionTab, connectionTab === tab && s.connectionTabSelected]}><Text style={[s.topTabText, connectionTab === tab && s.topTabTextSelected]}>{tab}</Text></Pressable>)}</View>
+        {connectionTab === 'Automatic' ? <>
+          <Text style={s.description}>Search the current local network for an XR18.</Text>
+          <View style={s.discoveryBox}><View style={s.row}><Text style={s.body}>Automatic discovery</Text><Button text={mixer.discovering ? 'Searching…' : 'Find mixer'} disabled={Platform.OS === 'web' || mixer.discovering || mixer.status === 'connected' || mixer.status === 'connecting'} onPress={() => { void mixer.discover(); }} /></View><Text style={s.description}>{Platform.OS === 'web' ? 'Available in iOS/Android development builds. One XR18 found connects automatically; multiple results let you choose.' : mixer.discoveryMessage || 'On iPhone, this checks the current x.y.z.* Wi-Fi range.'}</Text>{mixer.discovered.length > 1 && mixer.discovered.map(found => <Button key={found.host} text={`${found.name} · ${found.host}`} disabled={mixer.status === 'connecting' || mixer.status === 'connected'} onPress={() => { setHost(found.host); void mixer.connect(found.host); }} />)}</View>
+        </> : <>
+          <Text style={s.description}>Enter the mixer’s final IP number. The first three octets are filled from this device’s active network.</Text>
+          <Text style={s.body}>Mixer IP address</Text><TextInput accessibilityLabel="Mixer IP address" value={mixer.connectedHost ?? host} onChangeText={setHost} editable={mixer.status === 'offline' || mixer.status === 'demo'} keyboardType="decimal-pad" autoCapitalize="none" autoCorrect={false} style={s.input} /><Text style={s.small}>OSC port 10024 · iOS / Android development build required</Text>
+        </>}
+        {!!mixer.error && <Text style={s.error}>{mixer.error}</Text>}
+        <View style={s.wrap}><Button text={mixer.status === 'connected' || mixer.status === 'connecting' ? 'Disconnect' : 'Connect'} active tone={mixer.status === 'connected' || mixer.status === 'connecting' ? 'red' : undefined} onPress={() => { if (mixer.status === 'connected' || mixer.status === 'connecting') mixer.disconnect(); else void mixer.connect(host.trim()); }} /><Button text="Demo mode" onPress={() => { mixer.demo(); setSettings(false); }} /></View><Text style={s.description}>Connecting reads the current mix. Controls send changes only when you adjust them. The app disconnects when sent to the background.</Text>
+      </ScrollView>}
     </SafeAreaView>
   </Modal>
   </SafeAreaView>;
@@ -236,6 +268,9 @@ const s = StyleSheet.create({
   settingsTabs: { flexDirection: 'row', gap: 6, paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.panel },
   settingsTab: { minHeight: 40, minWidth: 88, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 7, borderWidth: 1, borderColor: 'transparent' },
   settingsTabSelected: { backgroundColor: '#203b34', borderColor: '#497d6b' },
+  connectionTabs: { flexDirection: 'row', gap: 8, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: C.border },
+  connectionTab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: C.border, backgroundColor: '#1b2630' },
+  connectionTabSelected: { backgroundColor: '#203b34', borderColor: '#497d6b' },
   settingsContent: { width: '100%', maxWidth: 680, alignSelf: 'center', padding: 20, gap: 8 },
   gearIcon: { color: C.text, fontSize: 27, lineHeight: 32 },
   mixNotice: { color: C.muted, fontSize: 12, lineHeight: 19, marginBottom: 16 },

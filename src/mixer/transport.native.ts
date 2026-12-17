@@ -1,6 +1,7 @@
-import { scanMixerNetwork } from './discovery';
+import { scanMixerNetwork, subnet24Hosts } from './discovery';
 import { Buffer } from 'buffer';
-import { NativeModules } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
+import { DEFAULT_XR18_LAN_PREFIX, getLocalWifiIpAddress } from './network';
 import { encode, decode, type Argument } from './osc';
 import type { Callbacks, Transport } from './transport';
 function loadUdp() {
@@ -29,4 +30,8 @@ export function createTransport(): Transport {
   };
 }
 
-export function discoverMixers(signal?: AbortSignal) { return scanMixerNetwork(() => loadUdp().createSocket({ type: 'udp4' }), signal); }
+export async function discoverMixers(signal?: AbortSignal) {
+  let unicastHosts: string[] = [];
+  try { unicastHosts = subnet24Hosts((await getLocalWifiIpAddress()) ?? `${DEFAULT_XR18_LAN_PREFIX}1`); } catch { /* Fall back to broadcast where available. */ }
+  return scanMixerNetwork(() => loadUdp().createSocket({ type: 'udp4' }), signal, 4000, { broadcast: Platform.OS !== 'ios', unicastHosts });
+}

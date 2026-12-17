@@ -74,7 +74,7 @@ export default function FaderSlider({ accessibilityLabel, color, disabled = fals
     .maxDuration(220)
     .onEnd((_, success) => {
       if (!success || doubleTapValue === undefined) return;
-      displayValue.value = clamp(doubleTapValue);
+      displayValue.value = Math.max(0, Math.min(1, doubleTapValue));
       runOnJS(handleDoubleTap)();
     }), [disabled, displayValue, doubleTapValue, handleDoubleTap]);
   const gesture = useMemo(() => Gesture.Simultaneous(pan, doubleTap), [doubleTap, pan]);
@@ -86,29 +86,28 @@ export default function FaderSlider({ accessibilityLabel, color, disabled = fals
     ? { height: displayValue.value * travel.value }
     : { width: displayValue.value * travel.value });
 
-  return <GestureDetector gesture={gesture}>
-    <Animated.View
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole="adjustable"
-      accessibilityState={{ disabled }}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
-      onAccessibilityAction={event => {
-        if (disabled) return;
-        const next = clamp(value + (event.nativeEvent.actionName === 'increment' ? .01 : -.01));
-        displayValue.value = next;
-        onValueChange(next);
-      }}
-      onLayout={onLayout}
-      style={[s.root, style, disabled && s.disabled]}
-    >
+  return <Animated.View onLayout={onLayout} style={[s.root, style, disabled && s.disabled]}>
       <View style={[s.track, vertical ? s.verticalTrack : s.horizontalTrack]} />
       <Animated.View style={[s.fill, { backgroundColor: color }, vertical ? s.verticalFill : s.horizontalFill, fillStyle]} />
-      <Animated.View style={[s.cap, vertical ? s.verticalCap : s.horizontalCap, capStyle]}>
-        <View style={[s.capFace, { borderColor: color }]}><View style={[s.capLine, { backgroundColor: color }, vertical ? s.verticalCapLine : s.horizontalCapLine]} /></View>
-      </Animated.View>
-    </Animated.View>
-  </GestureDetector>;
+      <GestureDetector gesture={gesture}>
+        <Animated.View
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          accessibilityLabel={accessibilityLabel}
+          accessibilityRole="adjustable"
+          accessibilityState={{ disabled }}
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
+          onAccessibilityAction={event => {
+            if (disabled) return;
+            const next = clamp(value + (event.nativeEvent.actionName === 'increment' ? .01 : -.01));
+            displayValue.value = next;
+            onValueChange(next);
+          }}
+          style={[s.cap, vertical ? s.verticalCap : s.horizontalCap, capStyle]}
+        >
+          <View style={[s.capFace, { borderColor: color }]}><View style={[s.capLine, { backgroundColor: color }, vertical ? s.verticalCapLine : s.horizontalCapLine]} /></View>
+        </Animated.View>
+      </GestureDetector>
+    </Animated.View>;
 }
 
 const s = StyleSheet.create({

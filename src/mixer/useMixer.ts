@@ -41,7 +41,7 @@ export function useMixer() {
     } catch (e) {
       if (token !== session.current) return;
       setDiscovering(false); scanController.current = null;
-      setDiscoveryMessage(`${e instanceof Error ? e.message : 'Discovery failed.'}${Platform.OS === 'ios' ? ' iOS broadcast discovery requires Apple’s multicast entitlement; manual IP connection is still available.' : ''}`);
+      setDiscoveryMessage(`${e instanceof Error ? e.message : 'Discovery failed.'}${Platform.OS === 'ios' ? ' iPhone discovery checks the current /24 Wi-Fi range; manual IP connection is still available.' : ''}`);
     }
   }
   function demo() {
